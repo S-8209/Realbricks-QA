@@ -208,3 +208,43 @@ class S_sell_flow(BasePage):
         self.click_preview_order()
         self.accept_terms_and_place_order()
         logger.info("Sell order flow completed")
+
+class S_open_orders(BasePage):
+    """Portfolio → Open orders: view, and cancel, a resting Secondary Market order."""
+
+    def __init__(self, page: Page, property_name: str):
+        super().__init__(page)
+        self.property_name = property_name
+        self.portfolio_navigation = page.get_by_role("link", name="Portfolio")
+        self.order_details = page.locator(".ant-modal").filter(has_text="Order details")
+        self.cancel_order_button = page.get_by_role("button", name="Cancel Order")
+        self.edit_order_button = page.get_by_role("button", name="Edit Order")
+        self.cancel_dialog = page.locator(".ant-modal").filter(has_text="Cancel your order?")
+        self.back_button = self.cancel_dialog.get_by_role("button", name="Back")
+        self.confirm_button = self.cancel_dialog.get_by_role("button", name="Confirm")
+
+    def order_rows(self, side: str, price: str):
+        """Open-order rows for this property; the Holdings table rows have no side/price so they never match."""
+        return (
+            self.page.locator(".ant-table-row")
+            .filter(has_text=self.property_name).filter(has_text=side).filter(has_text=f"${price}")
+        )
+
+    def open_order_details(self, side: str, price: str) -> None:
+        """Portfolio → the order's Edit link → PIN → order details pop-up."""
+        self.safe_click(self.portfolio_navigation, "Navigate to portfolio")
+        self.safe_click(self.order_rows(side, price).first.get_by_text("Edit", exact=True), "Click Edit on open order")
+        self._fill_pin_on(self.page, DEFAULT_PIN, "filling PIN")
+        self.wait_for_visible("text=Order details")
+
+    def click_cancel_order(self) -> None:
+        self.safe_click(self.cancel_order_button, "Click Cancel Order")
+
+    def confirm_cancel(self) -> None:
+        self.safe_click(self.confirm_button, "Confirm cancel")
+
+    def cancel_order(self, side: str, price: str) -> None:
+        logger.info(f"Cancelling open order | side={side}, price={price}")
+        self.open_order_details(side, price)
+        self.click_cancel_order()
+        self.confirm_cancel()
