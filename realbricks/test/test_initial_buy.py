@@ -40,7 +40,6 @@ class TestBuyFlow:
             buy.accept_legal_terms()
             buy.verify_purchase_success()
             buy.order_creation_portfolio_page()
-
             logger.info("TC01 - Buy custom amount with wallet completed successfully")
         except Exception as e:
             logger.error(f"TC01 failed — Custom share amount with wallet: {str(e)}")

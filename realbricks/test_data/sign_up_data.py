@@ -80,3 +80,15 @@ INVALID_SIGNUP_PHONES = [
     "12345678",              # too short (8 digits)
     "123456789098765",       # too long (15 digits)
 ]
+VALID_ENTITY_SIGNUP_DETAIL = {
+    **_BASE_USER,
+    "email":"",
+    "entity_name": "Test Entity LLC",
+    "entity_type": "Revocable Trust",
+    "state_of_incorporation": "Georgia",
+    "number": "1234343434",
+    # Entity onboarding
+    "same_as_residential": True,
+    "ein": "12-3456789",
+    "entity_doc_type": "Articles of Incorporation",
+}

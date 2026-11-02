@@ -1,0 +1,54 @@
+{
+  "smpool01@yopmail.com": {
+    "password": "Test@123",
+    "pin": "0000",
+    "steps": [
+      "registered",
+      "onboarded"
+    ]
+  },
+  "smpool02@yopmail.com": {
+    "password": "Test@123",
+    "pin": "0000",
+    "steps": [
+      "registered",
+      "onboarded"
+    ],
+    "type": "individual"
+  },
+  "smpool03@yopmail.com": {
+    "password": "Test@123",
+    "pin": "0000",
+    "steps": [
+      "registered",
+      "onboarded"
+    ],
+    "type": "individual"
+  },
+  "smpool04@yopmail.com": {
+    "password": "Test@123",
+    "pin": "0000",
+    "steps": [
+      "registered",
+      "onboarded"
+    ],
+    "type": "individual"
+  },
+  "smpool05@yopmail.com": {
+    "password": "Test@123",
+    "pin": "0000",
+    "steps": [
+      "registered",
+      "onboarded"
+    ],
+    "type": "individual"
+  },
+  "smentity01@yopmail.com": {
+    "password": "Test@123",
+    "pin": "0000",
+    "steps": [
+      "registered"
+    ],
+    "type": "entity"
+  }
+}

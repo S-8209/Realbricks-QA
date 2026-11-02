@@ -10,7 +10,7 @@ from realbricks.test_data.sign_up_data import (
     INVALID_SIGNUP_PHONES
 )
 from realbricks.Configs.constants import SIGN_UP_URL, SUCCESS_SIGN_UP_URL, INITIAL_MARKETPLACE_URL
-from realbricks.Page.sign_up import SignUp
+from realbricks.Page.sign_up import SignUp ,EntitySignUp
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +78,7 @@ class TestSignUp:
             sign.submit_sign_up()
             sign.email_verification()
             sign.pin_setup()
-            sign.user_onboarding()
+            sign.user_onboarding() 
             sign.Investment_range()
             sign.add_bank_via_onbaording()
             add_bank = Add_Bank_flow(sign.np)
@@ -179,3 +179,12 @@ class TestSignUp:
         except Exception as e:
             logger.error(f"TC10 failed: {str(e)}")
             raise
+    
+    # def test_entity_sign_up(self, sign_up_page: Page, entity_signup):
+    #     """Entity user can sign up successfully."""
+    #     sign = EntitySignUp(sign_up_page, entity_signup)
+    #     sign.select_entity_account_type()
+    #     sign.entity_details()
+    #     sign.submit_sign_up()
+
+    #     print(entity_signup)  # shows the random email, etc.

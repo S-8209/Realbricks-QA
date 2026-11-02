@@ -48,6 +48,7 @@ buy_with_bank = [
     (SHARE_TYPE_CUSTOM, "5", PAYMENT_BANK, "Chase"),
     (SHARE_TYPE_CUSTOM, "5", PAYMENT_BANK, "Bank of America"),
 ]
-secondary_flow_data_buy = [
-    
-]
+
+# secondary_flow_data_buy = [
+#     (PRICE_SELECTION,"10",share_quantity,"1",price_value,"")
+# ]
