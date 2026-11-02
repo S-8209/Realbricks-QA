@@ -34,6 +34,12 @@ def _price_of(label: str) -> str:
     return re.search(r"\$([\d,]+\.\d{2})", label).group(1).replace(",", "")
 
 
+def _skip_if_empty_book(price: str, side: str) -> None:
+    """Best ask/bid read $0.00 when the book is empty and the shortcut fills nothing."""
+    if float(price) == 0:
+        pytest.skip(f"No open {side} on the order book; shortcut has nothing to fill")
+
+
 def _to_have_price(locator, expected: str) -> None:
     """The field drops trailing zeros ('10.1' for a '$10.10' label), so match on the number, not the text."""
     stripped = expected.rstrip("0").rstrip(".")
@@ -172,6 +178,7 @@ class TestOrderAmountLimits:
 class TestPriceShortcuts:
     def test_buy_best_ask_fills_price(self, buy_form):
         expected = _price_of(buy_form.best_ask.inner_text())
+        _skip_if_empty_book(expected, "asks")
         buy_form.enter_price("best_ask")
         _to_have_price(buy_form.share_price, expected)
 
@@ -182,6 +189,7 @@ class TestPriceShortcuts:
 
     def test_sell_best_bid_fills_price(self, sell_form):
         expected = _price_of(sell_form.best_bid_button.inner_text())
+        _skip_if_empty_book(expected, "bids")
         sell_form.enter_price("best_bid")
         _to_have_price(sell_form.custom_ask_price, expected)
 
