@@ -9,6 +9,8 @@ from realbricks.test_data.secondary_trade_data import SM_PROPERTY_NAME
 
 logger = logging.getLogger(__name__)
 
+PLATFORM_FEE = 2.50
+
 
 def _cancel_if_still_open(orders: S_open_orders, side: str, price: str) -> None:
     """Teardown: a failed test must not leave its order resting on shared staging."""
@@ -84,8 +86,8 @@ class TestOrderDetailsFees:
         d = orders.read_order_details()
         credit = float(price)  # 1 share
         assert d["Estimated Credit"] == pytest.approx(credit)
-        # Platform fee rule is unconfirmed (flat $2.50 at both $50.00 and ~$60), so only require that one is charged
-        assert d["Platform Fee"] > 0
+        # Flat $2.50 per order (deducted from a sell's proceeds; added to a buy's total)
+        assert d["Platform Fee"] == pytest.approx(PLATFORM_FEE)
         assert d["Broker-Dealer/ATS Fee (1%)"] == pytest.approx(credit * 0.01, abs=0.01)
         assert d["Estimated Net Credit"] == pytest.approx(
             d["Estimated Credit"] - d["Platform Fee"] - d["Broker-Dealer/ATS Fee (1%)"], abs=0.01
