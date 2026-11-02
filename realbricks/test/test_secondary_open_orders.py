@@ -1,12 +1,21 @@
 import logging
 import random
+import re
 import pytest
 from playwright.sync_api import Page, expect
 from realbricks.Configs.constants import TIMEOUT_MEDIUM, TIMEOUT_LONG, PORTFOLIO_URL
-from realbricks.Page.secondary_market_flow import S_sell_flow, S_open_orders
+from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
 from realbricks.test_data.secondary_trade_data import SM_PROPERTY_NAME
 
 logger = logging.getLogger(__name__)
+
+
+def _cancel_if_still_open(orders: S_open_orders, side: str, price: str) -> None:
+    """Teardown: a failed test must not leave its order resting on shared staging."""
+    orders.page.goto(PORTFOLIO_URL)
+    orders.page.wait_for_load_state("networkidle")
+    if orders.order_rows(side, price).count():
+        orders.cancel_order(side, price)
 
 
 @pytest.fixture
@@ -19,11 +28,33 @@ def resting_sell_order(secondary_seller_user: Page):
     secondary_seller_user.goto(PORTFOLIO_URL)
     orders = S_open_orders(secondary_seller_user, SM_PROPERTY_NAME)
     expect(orders.order_rows("Sell", price).first).to_be_visible(timeout=TIMEOUT_MEDIUM)
-    return orders, price
+    yield orders, price
+    _cancel_if_still_open(orders, "Sell", price)
+
+
+@pytest.fixture
+def resting_buy_order(trading_pair):
+    """Place a bid at the $10.00 floor, below every resting ask, so it rests; cents are random so the row is unique."""
+    page = trading_pair["buyer"]
+    price = f"10.{random.randint(0, 9):02d}"
+    buy_flow = S_portfolio_buy_flow(page, SM_PROPERTY_NAME)
+    buy_flow.create_buy_order("custom", "custom", "1", price)
+    expect(buy_flow.place_order_button).to_be_hidden(timeout=TIMEOUT_LONG)
+    page.goto(PORTFOLIO_URL)
+    orders = S_open_orders(page, SM_PROPERTY_NAME)
+    expect(orders.order_rows("Buy", price).first).to_be_visible(timeout=TIMEOUT_MEDIUM)
+    yield orders, price
+    _cancel_if_still_open(orders, "Buy", price)
 
 
 @pytest.mark.mutating
 class TestCancelOpenOrder:
+    def test_cancel_open_buy_order(self, resting_buy_order):
+        orders, price = resting_buy_order
+        orders.cancel_order("Buy", price)
+        orders.page.goto(PORTFOLIO_URL)
+        expect(orders.order_rows("Buy", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
+
     def test_cancel_open_sell_order(self, resting_sell_order):
         orders, price = resting_sell_order
         orders.cancel_order("Sell", price)
@@ -32,14 +63,30 @@ class TestCancelOpenOrder:
 
     def test_cancel_dialog_back_keeps_order(self, resting_sell_order):
         orders, price = resting_sell_order
-        try:
-            orders.open_order_details("Sell", price)
-            orders.click_cancel_order()
-            expect(orders.cancel_dialog).to_be_visible()
-            orders.safe_click(orders.back_button, "Click Back on cancel dialog")
-            expect(orders.cancel_dialog).to_be_hidden()
-            orders.page.goto(PORTFOLIO_URL)
-            expect(orders.order_rows("Sell", price).first).to_be_visible(timeout=TIMEOUT_MEDIUM)
-        finally:
-            orders.page.goto(PORTFOLIO_URL)
-            orders.cancel_order("Sell", price)
+        orders.open_order_details("Sell", price)
+        orders.click_cancel_order()
+        expect(orders.cancel_dialog).to_be_visible()
+        orders.safe_click(orders.back_button, "Click Back on cancel dialog")
+        expect(orders.cancel_dialog).to_be_hidden()
+        orders.page.goto(PORTFOLIO_URL)
+        expect(orders.order_rows("Sell", price).first).to_be_visible(timeout=TIMEOUT_MEDIUM)
+
+
+@pytest.mark.mutating
+class TestOrderDetailsFees:
+    def test_sell_order_details_fee_breakdown(self, resting_sell_order):
+        orders, price = resting_sell_order
+        orders.open_order_details("Sell", price)
+        # Net credit renders as $0.00 first and fills in once the fees are calculated
+        expect(orders.order_details).to_contain_text(
+            re.compile(r"Estimated Net Credit\s*\$\s*(?!0\.00)\d"), timeout=TIMEOUT_MEDIUM
+        )
+        d = orders.read_order_details()
+        credit = float(price)  # 1 share
+        assert d["Estimated Credit"] == pytest.approx(credit)
+        # Platform fee rule is unconfirmed (flat $2.50 at both $50.00 and ~$60), so only require that one is charged
+        assert d["Platform Fee"] > 0
+        assert d["Broker-Dealer/ATS Fee (1%)"] == pytest.approx(credit * 0.01, abs=0.01)
+        assert d["Estimated Net Credit"] == pytest.approx(
+            d["Estimated Credit"] - d["Platform Fee"] - d["Broker-Dealer/ATS Fee (1%)"], abs=0.01
+        )

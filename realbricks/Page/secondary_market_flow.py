@@ -248,3 +248,14 @@ class S_open_orders(BasePage):
         self.open_order_details(side, price)
         self.click_cancel_order()
         self.confirm_cancel()
+
+    def read_order_details(self) -> dict:
+        """Money rows of the order-details pop-up as floats, keyed by their on-screen label."""
+        text = self.order_details.inner_text()
+        labels = ("Estimated Credit", "Platform Fee", "Broker-Dealer/ATS Fee (1%)", "Estimated Net Credit")
+        details = {}
+        for label in labels:
+            m = re.search(rf"{re.escape(label)}\s*\$\s*([\d,]+\.\d{{2}})", text)
+            assert m, f"'{label}' not found in order details:\n{text}"
+            details[label] = float(m.group(1).replace(",", ""))
+        return details

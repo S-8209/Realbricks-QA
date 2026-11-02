@@ -173,6 +173,12 @@ class TestOrderAmountLimits:
         expect(buy_form.form_error.filter(has_text=MAX_ORDER_AMOUNT_MESSAGE)).to_be_visible()
         expect(buy_form.preview_order).to_be_disabled()
 
+    def test_sell_above_maximum_amount_rejected(self, sell_form):
+        sell_form.enter_share_quantity("custom", "2")
+        sell_form.enter_price("custom", "9999.00")
+        expect(sell_form.form_error.filter(has_text=MAX_ORDER_AMOUNT_MESSAGE)).to_be_visible()
+        expect(sell_form.preview_order).to_be_disabled()
+
 
 # ── Shortcut buttons ──────────────────────────────────────────────────────────
 class TestPriceShortcuts:
