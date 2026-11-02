@@ -15,7 +15,8 @@ from realbricks.Configs.constants import (
     SHARE_TYPE_EMPTY,
     PLATFORM_FEE,
     PORTFOLIO_URL,
-    share_options
+    share_options,
+    BASE_URL
 )
 from realbricks.Utils.utils import clean_value
 
@@ -32,8 +33,8 @@ class BuyFlow(BasePage):
         self.loc_buy_now_button = (
             page.locator("div.marketslider")
             .nth(0)
-            .get_by_role("button", name="Buy Now")
-            .nth(0)
+            .locator("button.mobile-hide:not([disabled])", has_text="Buy Now")
+            .first
         )
 
         # ── Share selection ────────────────────────────────────────────────────
@@ -80,7 +81,8 @@ class BuyFlow(BasePage):
         self.open_order           = page.locator("[class='ant-table-row ant-table-row-level-0']").first
 
     # ── Public flows ───────────────────────────────────────────────────────────
-
+    def initial_offering_navigation(self):
+        self.page.goto(BASE_URL)
     def click_buy_now(self) -> None:
         """Click Buy Now button on market slider."""
         self.safe_click(self.loc_buy_now_button, "Buy Now button")
@@ -195,3 +197,6 @@ class BuyFlow(BasePage):
         self.page.locator(".fw-600.text-copper.cursor-pointer").nth(0).click()
         logger.info(f"Portfolio order content: {content}")
         return content
+    
+    def user_logout(self)-> list:
+        self.page

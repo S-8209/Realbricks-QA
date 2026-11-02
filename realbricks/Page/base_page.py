@@ -136,3 +136,12 @@ class BasePage:
         self.loc_hover_account_menu.hover()
         self.page.get_by_role("link", name=menu_item).click()
         
+    def logout(self) -> None:
+        """Log out of the current session, if one is active."""
+        if self.loc_hover_account_menu.is_visible():
+            self.loc_hover_account_menu.hover()
+            self.page.get_by_text("Log out").click()
+            self.page.get_by_role("button", name="Yes").click()
+            logger.info("Logged out successfully")
+        else:
+            logger.info("No active session to log out of")

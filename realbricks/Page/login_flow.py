@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import Page
 
 from realbricks.Utils.utils import load_users
-from realbricks.Configs.constants import LOGIN_URL ,QA_USER
+from realbricks.Configs.constants import LOGIN_URL ,QA_USER, TIMEOUT_LONG
 from realbricks.Page.base_page import BasePage   
 
 
@@ -22,7 +22,8 @@ class login_User(BasePage):
         
         # self.user = user
     def Open(self):
-        self.page.goto(LOGIN_URL)
+        # 'load' also waits for third-party scripts (analytics), which intermittently stall on staging
+        self.page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=TIMEOUT_LONG)
     def Login(self):
         self.safe_fill(self.fill_email,self.user["email"],"fill email")
         self.safe_fill(self.fill_password,self.user["password"],"Fill passowrd")

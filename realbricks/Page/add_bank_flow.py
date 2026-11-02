@@ -17,6 +17,8 @@ class Add_Bank_flow(BasePage):
         self.loc_continue = self.active_page.get_by_role("button", name="Continue")
         self.loc_plaid_frame = self.active_page.frame_locator("iframe[title='Plaid Link']")
         self.loc_account_nav = self.active_page.locator(".accountnav__actions__item")
+        
+        self.loc_is_primary= self.page
 
     def onboarding_add_bank(self) -> None:
         """Click Connect bank button during onboarding."""
@@ -74,3 +76,23 @@ class Add_Bank_flow(BasePage):
         self.active_page.frame_locator("iframe[title='Plaid Link']").get_by_role("button", name="Finish without saving").click()
         self.active_page.wait_for_load_state("networkidle")
         logger.info("Bank connection flow completed")
+        
+    # def add_bank_via_sign_up(self):
+    # page.goto("https://www.staging-fe.realbricks.com/sign-up/linkbank?utm_source=onboarding&utm_medium=web&utm_content=onboarding_complete")
+    # page.get_by_role("button", name="Connect bank").click()
+    # page.get_by_role("button", name="Continue").click()
+    # page.locator("iframe[title=\"Plaid Link\"]").content_frame.get_by_role("button", name="Continue without phone number").click()
+    # page.locator("iframe[title=\"Plaid Link\"]").content_frame.get_by_role("button", name="Continue").click()
+    #     page.locator("iframe[title=\"Plaid Link\"]").content_frame.get_by_role("button", name="Chase").click()
+    # with page.expect_popup() as page1_info:
+    #     page.locator("iframe[title=\"Plaid Link\"]").content_frame.get_by_role("button", name="Continue to login").click()
+    # page1 = page1_info.value
+    # page1.get_by_role("button", name="Sign in").click()
+    # page1.get_by_role("button", name="Get code").click()
+    # page1.get_by_role("button", name="Submit").click()
+    # page1.get_by_role("checkbox", name="I have read and accept the").check()
+    # page1.get_by_role("button", name="Connect account information").click()
+    # page.locator("iframe[title=\"Plaid Link\"]").content_frame.get_by_role("button", name="Finish without saving").click()
+    # page.goto("https://www.staging-fe.realbricks.com/marketplace/initial")
+
+
