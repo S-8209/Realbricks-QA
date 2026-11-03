@@ -5,12 +5,23 @@ on:
     branches: [ master, main, ci/github-actions-setup ]
   pull_request:
     branches: [ master, main, ci/github-actions-setup ]
+  schedule:
+    - cron: "30 20 * * *"  # nightly full run (02:00 IST)
   workflow_dispatch:
+    inputs:
+      marker:
+        description: "pytest -m expression (empty = run everything)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: self-hosted
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     env:
       HEADLESS: "true"
@@ -35,9 +46,20 @@ jobs:
         run: playwright install --with-deps chromium
 
       - name: Run tests
+        env:
+          EVENT: ${{ github.event_name }}
+          MARKER: ${{ github.event.inputs.marker }}
         run: |
           mkdir -p reports screenshots
-          pytest -v --junitxml=reports/junit.xml
+          # push/PR: skip tests that mutate shared staging/DB state.
+          # schedule: full suite. dispatch: whatever marker was given.
+          if [ "$EVENT" = "push" ] || [ "$EVENT" = "pull_request" ]; then
+            pytest -v -m "not mutating" --junitxml=reports/junit.xml
+          elif [ -n "$MARKER" ]; then
+            pytest -v -m "$MARKER" --junitxml=reports/junit.xml
+          else
+            pytest -v --junitxml=reports/junit.xml
+          fi
 
       - name: Upload test report
         if: always()
