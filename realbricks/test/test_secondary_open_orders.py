@@ -154,3 +154,21 @@ class TestEditOpenOrder:
         orders.page.goto(PORTFOLIO_URL)
         expect(orders.order_rows("Buy", new_price).first).to_be_visible(timeout=TIMEOUT_LONG)
         expect(orders.order_rows("Buy", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
+
+    def test_edit_sell_order_quantity(self, resting_sell_order):
+        orders, price = resting_sell_order
+        orders.edit_order("Sell", price, new_quantity="2")
+        orders.page.goto(PORTFOLIO_URL)
+        row = orders.order_rows("Sell", price).first
+        expect(row).to_be_visible(timeout=TIMEOUT_LONG)
+        # Columns: property, category, date, side, price, quantity, ...
+        expect(row.locator(".ant-table-cell").nth(5)).to_have_text("2", timeout=TIMEOUT_MEDIUM)
+
+        orders.open_order_details("Sell", price)
+        expect(orders.order_details).to_contain_text(
+            re.compile(r"Estimated Net Credit\s*\$\s*(?!0\.00)\d"), timeout=TIMEOUT_MEDIUM
+        )
+        d = orders.read_order_details()
+        assert d["Estimated Credit"] == pytest.approx(2 * float(price), abs=0.01)
+        assert d["Broker-Dealer/ATS Fee (1%)"] == pytest.approx(2 * float(price) * 0.01, abs=0.01)
+        assert d["Platform Fee"] == pytest.approx(PLATFORM_FEE)  # flat per order, not per share
