@@ -109,12 +109,12 @@ class balance_and_transaction(BasePage):
         return [groups.nth(i).text_content() for i in range(groups.count())]
 
     # ── Shared popup helpers ──────────────────────────────────────
-    def _open_transaction_popup(self):
-        """Click the first transaction row and wait for the detail modal to open.
+    def _open_transaction_popup(self, index: int = 0):
+        """Click the transaction row at 'index' (default: the first) and wait for the detail modal to open.
         Shared by every get_*_transaction_popup_detail() method below."""
         self._load_all_transactions()
-        first_row = self.loc_transaction_items.first
-        first_row.locator(".trans-item__details").click()
+        row = self.loc_transaction_items.nth(index)
+        row.locator(".trans-item__details").click()
         try:
             self.page.wait_for_selector(".ant-modal-content", state="visible", timeout=5000)
             logger.info("Transaction detail popup opened")
@@ -129,10 +129,10 @@ class balance_and_transaction(BasePage):
         logger.info("Transaction detail popup closed")
 
     # ── Buy / Sell popup ──────────────────────────────────────────
-    def get_detailed_transaction_pop_up_detail(self) -> dict:
+    def get_detailed_transaction_pop_up_detail(self, index: int = 0) -> dict:
         logger.info("Capturing Buy/Sell popup info")
         # details["total_amount"] = self.loc_total_amount.first.text_content()
-        self._open_transaction_popup()
+        self._open_transaction_popup(index)
         
         trade_type = self.page.locator(".mb-0.text-taupe").nth(0).text_content().strip()
 
@@ -255,3 +255,6 @@ class balance_and_transaction(BasePage):
         "row_amount": row_amount,
         "popup_amount": detail["total_cost"],
         }
+    def get_row_amount(self, index: int) -> str:
+        """The amount shown on a transaction list row (not its popup)."""
+        return self.loc_transaction_items.nth(index).locator(".trans-item__amount").text_content() or ""
