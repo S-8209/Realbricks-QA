@@ -227,6 +227,9 @@ class S_open_orders(BasePage):
         self.edit_share_quantity = self.edit_modal.locator("#share")
         self.edit_limit_price = self.edit_modal.locator("#limit")
         self.edit_preview_button = self.edit_modal.get_by_role("button", name="Preview order")
+        # "Order cancelled" / "<side> order updated" result pop-up
+        self.result_modal = page.locator(".ant-modal.success")
+        self.result_done_button = self.result_modal.get_by_role("button", name="Done")
         # Prices this run has resting orders at, so fixture teardown can cancel them even after an edit
         self.cleanup_prices: set = set()
 
@@ -255,6 +258,12 @@ class S_open_orders(BasePage):
         self.open_order_details(side, price)
         self.click_cancel_order()
         self.confirm_cancel()
+        self._dismiss_result_modal()
+
+    def _dismiss_result_modal(self) -> None:
+        """The cancel/update result pop-up stays open and blocks the page until Done is clicked."""
+        self.safe_click(self.result_done_button, "Click Done on result pop-up")
+        self.result_modal.wait_for(state="hidden", timeout=TIMEOUT_MEDIUM)
 
     def read_order_details(self) -> dict:
         """Money rows of the order-details pop-up as floats, keyed by their on-screen label."""
@@ -266,6 +275,16 @@ class S_open_orders(BasePage):
             assert m, f"'{label}' not found in order details:\n{text}"
             details[label] = float(m.group(1).replace(",", ""))
         return details
+
+    def read_buy_order_details(self) -> dict:
+        """Money rows of a Buy order's details pop-up (labels differ from a Sell's) as floats."""
+        text = self.order_details.inner_text()
+        figures = {}
+        for label in ("Total Investment (USD)", "Platform Fee", "Broker-Dealer/ATS Fee (1%)", "Total purchase (USD)"):
+            m = re.search(rf"{re.escape(label)}\s*\$\s*([\d,]+\.\d{{2}})", text)
+            assert m, f"'{label}' not found in order details:\n{text}"
+            figures[label] = float(m.group(1).replace(",", ""))
+        return figures
 
     def open_edit_form(self, side: str, price: str) -> None:
         self.open_order_details(side, price)
@@ -297,3 +316,4 @@ class S_open_orders(BasePage):
         terms = review.locator("input.ant-checkbox-input:not(:checked)")
         self.safe_click(terms, "Check terms and conditions")
         self.safe_click(review.get_by_role("button", name="Place order"), "Click Place order")
+        self._dismiss_result_modal()

@@ -58,7 +58,12 @@ def resting_buy_order(trading_pair):
 class TestCancelOpenOrder:
     def test_cancel_open_buy_order(self, resting_buy_order):
         orders, price = resting_buy_order
-        orders.cancel_order("Buy", price)
+        orders.open_order_details("Buy", price)
+        orders.click_cancel_order()
+        orders.confirm_cancel()
+        expect(orders.result_modal).to_contain_text("successfully cancelled your order of 1 shares", timeout=TIMEOUT_MEDIUM)
+        expect(orders.result_modal).to_contain_text(f"${price} each")
+        orders._dismiss_result_modal()
         orders.page.goto(PORTFOLIO_URL)
         expect(orders.order_rows("Buy", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
 
@@ -98,6 +103,22 @@ class TestOrderDetailsFees:
             d["Estimated Credit"] - d["Platform Fee"] - d["Broker-Dealer/ATS Fee (1%)"], abs=0.01
         )
 
+    def test_buy_order_details_fee_breakdown(self, resting_buy_order):
+        orders, price = resting_buy_order
+        orders.open_order_details("Buy", price)
+        # The total shows "$ NaN" until the fees are calculated
+        expect(orders.order_details).to_contain_text(
+            re.compile(r"Total purchase \(USD\)\s*\$\s*\d"), timeout=TIMEOUT_MEDIUM
+        )
+        d = orders.read_buy_order_details()
+        investment = float(price)  # 1 share
+        assert d["Total Investment (USD)"] == pytest.approx(investment)
+        assert d["Platform Fee"] == pytest.approx(PLATFORM_FEE)
+        assert d["Broker-Dealer/ATS Fee (1%)"] == pytest.approx(investment * 0.01, abs=0.01)
+        assert d["Total purchase (USD)"] == pytest.approx(
+            d["Total Investment (USD)"] + d["Platform Fee"] + d["Broker-Dealer/ATS Fee (1%)"], abs=0.01
+        )
+
 
 @pytest.mark.mutating
 class TestEditOpenOrder:
@@ -123,3 +144,13 @@ class TestEditOpenOrder:
         orders.page.goto(PORTFOLIO_URL)
         expect(orders.order_rows("Sell", new_price).first).to_be_visible(timeout=TIMEOUT_LONG)
         expect(orders.order_rows("Sell", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
+
+    def test_edit_buy_order_price(self, resting_buy_order):
+        orders, price = resting_buy_order
+        # Stay inside the $10.00-$10.09 band the fixture uses, below every resting ask, so the edited bid can't match
+        cents = (int(price.split(".")[1]) + 5) % 10
+        new_price = f"10.{cents:02d}"
+        orders.edit_order("Buy", price, new_price=new_price)
+        orders.page.goto(PORTFOLIO_URL)
+        expect(orders.order_rows("Buy", new_price).first).to_be_visible(timeout=TIMEOUT_LONG)
+        expect(orders.order_rows("Buy", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
