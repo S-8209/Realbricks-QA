@@ -52,6 +52,21 @@ class DBConnector:
             )
             self.conn.commit()
         logger.info(f"Backdated purchase id={id} for userId={user_id} by {days_back} days")
+    def backdate_secondary_purchases(self, user_id: int, days_back: int = 61) -> int:
+        """Age every Secondary purchase this user made in the last 60 days, so shares bought on the Secondary Market
+        are not held back by the resale hold. Returns how many rows moved."""
+        with self.conn.cursor() as cursor:
+            cursor.execute(
+                '''UPDATE public."SecondaryBuyOrder"
+                SET "createdAt" = "createdAt" - INTERVAL %s
+                WHERE "buyerId" = %s AND "deletedAt" IS NULL AND "createdAt" > NOW() - INTERVAL '60 days';''',
+                (f"{days_back} days", user_id)
+            )
+            moved = cursor.rowcount
+            self.conn.commit()
+        logger.info(f"Backdated {moved} secondary purchase(s) for userId={user_id} by {days_back} days")
+        return moved
+
     def now(self):
         """DB server time — use as a 'since' marker so app and test clocks can't drift apart."""
         return self.fetch_one("SELECT NOW() AS now;")["now"]
@@ -88,6 +103,15 @@ class DBConnector:
         return self._poll(
             'SELECT * FROM public."SecondaryBuyOrder" WHERE "matchId" = %s;',
             (match_id,), timeout_s, interval_s
+        )
+
+    def wait_for_transfer(self, match_id, user_id, transaction_type, timeout_s=60, interval_s=3):
+        """Wait for a user's Transfer row for a matched trade ('Sold' = seller payout, 'Bought' = buyer charge)."""
+        return self._poll(
+            '''SELECT * FROM public."Transfer"
+            WHERE "matchId" = %s AND "userId" = %s AND "transactionType" = %s AND "deletedAt" IS NULL
+            ORDER BY id DESC LIMIT 1;''',
+            (match_id, user_id, transaction_type), timeout_s, interval_s
         )
 
     def wait_for_admin_otp(self, since, timeout_s=30, interval_s=1):

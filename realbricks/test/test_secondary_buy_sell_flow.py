@@ -1,7 +1,8 @@
 import logging
 import re
 from playwright.sync_api import Page, expect
-from realbricks.Page.secondary_market_flow import S_buy_flow, S_sell_flow, S_portfolio_buy_flow
+from decimal import Decimal, ROUND_HALF_UP
+from realbricks.Page.secondary_market_flow import S_buy_flow, S_sell_flow, S_portfolio_buy_flow, S_open_orders
 
 from datetime import datetime, timedelta, timezone
 import pytest
@@ -165,3 +166,85 @@ class TestBuyClass:
 # e2@yopmail.com
 # dc22@yopmail.com
 # tyg@yopmail.com
+
+
+# Fee rules: flat $2.50 platform fee per order (deducted from a sell, added to a buy) and a 1% transaction fee on the
+# shares actually filled. A partially filled sell pays the platform fee once, on its first fill only.
+PLATFORM_FEE = Decimal("2.50")
+TRANSACTION_FEE_RATE = Decimal("0.01")
+
+
+def _cents(value) -> Decimal:
+    return Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+@pytest.mark.mutating
+class TestPartialFill:
+    def test_partial_fill_charges_platform_fee_once(self, admin_api, aged_trading_pair, trading_pair, db_client):
+        """Sell 10, a buyer takes 5, then another 5. Seller: 1st payout pays the platform fee, the 2nd does not."""
+        qty, fill_qty = 10, 5
+        price = f"{TRADE_PRICE:.2f}"
+        filled_amount = Decimal(fill_qty) * Decimal(price)
+        transaction_fee = _cents(filled_amount * TRANSACTION_FEE_RATE)
+
+        # Earlier trades move shares from one trader to the other, so sell from whoever holds enough
+        pages = {TRADER_A["user_id"]: trading_pair["seller"], TRADER_B["user_id"]: trading_pair["buyer"]}
+        seller_id = next(
+            (uid for uid in pages if db_client.get_holding_shares(uid, SM_PROPERTY_ID) >= qty), None
+        )
+        if seller_id is None:
+            pytest.skip(f"Neither trader holds {qty} shares of {SM_PROPERTY_NAME} to sell")
+        buyer_id = next(uid for uid in pages if uid != seller_id)
+        seller_page, buyer_page = pages[seller_id], pages[buyer_id]
+        seller_before = db_client.get_holding_shares(seller_id, SM_PROPERTY_ID)
+        buyer_before = db_client.get_holding_shares(buyer_id, SM_PROPERTY_ID)
+
+        S_sell_flow(seller_page, SM_PROPERTY_NAME).create_sell_order("custom", "custom", str(qty), price)
+        orders = S_open_orders(seller_page, SM_PROPERTY_NAME)
+        orders.dismiss_result_modal()
+        buyer_orders = S_open_orders(buyer_page, SM_PROPERTY_NAME)
+        try:
+            payouts = []
+            for fill in (1, 2):
+                started = db_client.now()
+                S_portfolio_buy_flow(buyer_page, SM_PROPERTY_NAME).create_buy_order(
+                    "custom", "custom", str(fill_qty), price
+                )
+                buyer_orders.dismiss_result_modal()
+                match = db_client.wait_for_matched_trade(buyer_id, seller_id, SM_PROPERTY_ID, since=started)
+                assert match, f"Fill {fill}: bid did not match the resting ask"
+                assert int(match["numberOfShares"]) == fill_qty
+                admin_api.approve_secondary_trades([match["id"]])
+                assert db_client.wait_for_secondary_trade(match["matchId"]), f"Fill {fill}: trade not settled"
+
+                buyer_charge = db_client.wait_for_transfer(match["matchId"], buyer_id, "Bought")
+                payout = db_client.wait_for_transfer(match["matchId"], seller_id, "Sold")
+                assert buyer_charge and payout, f"Fill {fill}: missing Transfer rows"
+                payouts.append(payout)
+
+                # Buyer: every bid is its own order, so each pays the platform fee, added on top
+                assert buyer_charge["amount"] == filled_amount + PLATFORM_FEE + transaction_fee
+                assert payout["transactionFees"] == transaction_fee
+
+                if fill == 1:
+                    seller_page.goto(PORTFOLIO_URL)
+                    expect(orders.order_rows("Sell", price).filter(has_text="50.00% filled").first).to_be_visible(
+                        timeout=TIMEOUT_MEDIUM
+                    )
+
+            first, second = payouts
+            assert first["platformFees"] == PLATFORM_FEE
+            assert first["amount"] == filled_amount - PLATFORM_FEE - transaction_fee
+            assert second["platformFees"] == 0, "Platform fee was charged again on the second fill"
+            assert second["amount"] == filled_amount - transaction_fee
+
+            assert db_client.get_holding_shares(seller_id, SM_PROPERTY_ID) == seller_before - qty
+            assert db_client.get_holding_shares(buyer_id, SM_PROPERTY_ID) == buyer_before + qty
+            seller_page.goto(PORTFOLIO_URL)
+            expect(orders.order_rows("Sell", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
+        finally:
+            # A failed run must not leave the unfilled part of the ask resting on the book
+            seller_page.goto(PORTFOLIO_URL)
+            seller_page.wait_for_load_state("networkidle")
+            if orders.order_rows("Sell", price).count():
+                orders.cancel_order("Sell", price)

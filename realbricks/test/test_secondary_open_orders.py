@@ -63,7 +63,7 @@ class TestCancelOpenOrder:
         orders.confirm_cancel()
         expect(orders.result_modal).to_contain_text("successfully cancelled your order of 1 shares", timeout=TIMEOUT_MEDIUM)
         expect(orders.result_modal).to_contain_text(f"${price} each")
-        orders._dismiss_result_modal()
+        orders.dismiss_result_modal()
         orders.page.goto(PORTFOLIO_URL)
         expect(orders.order_rows("Buy", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
 

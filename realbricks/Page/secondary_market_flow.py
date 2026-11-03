@@ -258,9 +258,9 @@ class S_open_orders(BasePage):
         self.open_order_details(side, price)
         self.click_cancel_order()
         self.confirm_cancel()
-        self._dismiss_result_modal()
+        self.dismiss_result_modal()
 
-    def _dismiss_result_modal(self) -> None:
+    def dismiss_result_modal(self) -> None:
         """The cancel/update result pop-up stays open and blocks the page until Done is clicked."""
         self.safe_click(self.result_done_button, "Click Done on result pop-up")
         self.result_modal.wait_for(state="hidden", timeout=TIMEOUT_MEDIUM)
@@ -316,4 +316,4 @@ class S_open_orders(BasePage):
         terms = review.locator("input.ant-checkbox-input:not(:checked)")
         self.safe_click(terms, "Check terms and conditions")
         self.safe_click(review.get_by_role("button", name="Place order"), "Click Place order")
-        self._dismiss_result_modal()
+        self.dismiss_result_modal()

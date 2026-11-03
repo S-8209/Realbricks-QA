@@ -134,7 +134,8 @@ def aged_trading_pair(db_client):
 
         for order in orders:
             db_client.backdate_purchase(user["user_id"], order["id"], days_back=61)
-        # TODO: also age Secondary trade records once we know that table
+        # Shares bought on the Secondary Market carry the same resale hold
+        db_client.backdate_secondary_purchases(user["user_id"])
 
 
 @pytest.fixture(scope="function")
