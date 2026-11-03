@@ -2,7 +2,7 @@ import logging
 import random
 import re
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, expect, TimeoutError as PlaywrightTimeoutError
 from realbricks.Configs.constants import TIMEOUT_MEDIUM, TIMEOUT_LONG, PORTFOLIO_URL
 from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
 from realbricks.test_data.secondary_trade_data import SM_PROPERTY_NAME
@@ -17,9 +17,12 @@ def _cancel_if_still_open(orders: S_open_orders, side: str, price: str) -> None:
     orders.cleanup_prices.add((side, price))
     for order_side, order_price in sorted(orders.cleanup_prices):
         orders.page.goto(PORTFOLIO_URL)
-        orders.page.wait_for_load_state("networkidle")
-        if orders.order_rows(order_side, order_price).count():
-            orders.cancel_order(order_side, order_price)
+        try:
+            # The table renders after the page settles, so a bare count() can read 0 for an order that is there
+            orders.order_rows(order_side, order_price).first.wait_for(timeout=TIMEOUT_MEDIUM)
+        except PlaywrightTimeoutError:
+            continue  # not on the book: the test already cancelled it
+        orders.cancel_order(order_side, order_price)
 
 
 @pytest.fixture
