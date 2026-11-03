@@ -13,11 +13,13 @@ PLATFORM_FEE = 2.50
 
 
 def _cancel_if_still_open(orders: S_open_orders, side: str, price: str) -> None:
-    """Teardown: a failed test must not leave its order resting on shared staging."""
-    orders.page.goto(PORTFOLIO_URL)
-    orders.page.wait_for_load_state("networkidle")
-    if orders.order_rows(side, price).count():
-        orders.cancel_order(side, price)
+    """Teardown: a failed test must not leave its order resting on shared staging (at its original or edited price)."""
+    orders.cleanup_prices.add((side, price))
+    for order_side, order_price in sorted(orders.cleanup_prices):
+        orders.page.goto(PORTFOLIO_URL)
+        orders.page.wait_for_load_state("networkidle")
+        if orders.order_rows(order_side, order_price).count():
+            orders.cancel_order(order_side, order_price)
 
 
 @pytest.fixture
@@ -92,3 +94,29 @@ class TestOrderDetailsFees:
         assert d["Estimated Net Credit"] == pytest.approx(
             d["Estimated Credit"] - d["Platform Fee"] - d["Broker-Dealer/ATS Fee (1%)"], abs=0.01
         )
+
+
+@pytest.mark.mutating
+class TestEditOpenOrder:
+    def test_edit_form_recalculates_fees_live(self, resting_sell_order):
+        """Changing the price in the edit form updates credit, ATS fee and net before anything is submitted."""
+        orders, price = resting_sell_order
+        new_price = "61.11"
+        orders.open_edit_form("Sell", price)
+        orders.safe_fill(orders.edit_limit_price, new_price, "Enter new limit price")
+        expect(orders.edit_modal).to_contain_text(f"Estimated Credit${new_price}", timeout=TIMEOUT_MEDIUM)
+        f = orders.read_edit_form_figures()
+        assert f["Estimated Credit"] == pytest.approx(float(new_price))
+        assert f["Platform fee"] == pytest.approx(PLATFORM_FEE)
+        assert f["Broker-Dealer/ATS Fee (1%)"] == pytest.approx(float(new_price) * 0.01, abs=0.01)
+        assert f["Estimated Net Credit"] == pytest.approx(
+            f["Estimated Credit"] - f["Platform fee"] - f["Broker-Dealer/ATS Fee (1%)"], abs=0.01
+        )
+
+    def test_edit_sell_order_price(self, resting_sell_order):
+        orders, price = resting_sell_order
+        new_price = f"{float(price) + 1:.2f}"
+        orders.edit_order("Sell", price, new_price=new_price)
+        orders.page.goto(PORTFOLIO_URL)
+        expect(orders.order_rows("Sell", new_price).first).to_be_visible(timeout=TIMEOUT_LONG)
+        expect(orders.order_rows("Sell", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)

@@ -222,6 +222,13 @@ class S_open_orders(BasePage):
         self.cancel_dialog = page.locator(".ant-modal").filter(has_text="Cancel your order?")
         self.back_button = self.cancel_dialog.get_by_role("button", name="Back")
         self.confirm_button = self.cancel_dialog.get_by_role("button", name="Confirm")
+        # Edit form (second pop-up, opened from Edit Order); only one modal is visible at a time
+        self.edit_modal = page.locator(".ant-modal:visible").last
+        self.edit_share_quantity = self.edit_modal.locator("#share")
+        self.edit_limit_price = self.edit_modal.locator("#limit")
+        self.edit_preview_button = self.edit_modal.get_by_role("button", name="Preview order")
+        # Prices this run has resting orders at, so fixture teardown can cancel them even after an edit
+        self.cleanup_prices: set = set()
 
     def order_rows(self, side: str, price: str):
         """Open-order rows for this property; the Holdings table rows have no side/price so they never match."""
@@ -259,3 +266,34 @@ class S_open_orders(BasePage):
             assert m, f"'{label}' not found in order details:\n{text}"
             details[label] = float(m.group(1).replace(",", ""))
         return details
+
+    def open_edit_form(self, side: str, price: str) -> None:
+        self.open_order_details(side, price)
+        self.safe_click(self.edit_order_button, "Click Edit Order")
+        self.wait_for_visible("text=Edit " + side + " order")
+
+    def read_edit_form_figures(self) -> dict:
+        """Estimated Credit / fees / net as shown live in the edit form (floats)."""
+        text = self.edit_modal.inner_text()
+        figures = {}
+        for label in ("Estimated Credit", "Platform fee", "Broker-Dealer/ATS Fee (1%)", "Estimated Net Credit"):
+            m = re.search(rf"{re.escape(label)}\s*\$\s*([\d,]+\.\d{{2}})", text)
+            assert m, f"'{label}' not found in edit form:\n{text}"
+            figures[label] = float(m.group(1).replace(",", ""))
+        return figures
+
+    def edit_order(self, side: str, price: str, new_price: str = None, new_quantity: str = None) -> None:
+        """Edit a resting order: open the form, change the fields, Preview, accept terms, Place order."""
+        logger.info(f"Editing open order | side={side}, price={price}, new_price={new_price}, new_qty={new_quantity}")
+        self.open_edit_form(side, price)
+        if new_quantity is not None:
+            self.safe_fill(self.edit_share_quantity, new_quantity, "Enter new share quantity")
+        if new_price is not None:
+            self.safe_fill(self.edit_limit_price, new_price, "Enter new limit price")
+            self.cleanup_prices.add((side, new_price))
+        self.safe_click(self.edit_preview_button, "Click Preview order")
+        # "Accept partial fills" is also a checkbox but is ticked by default; the terms one starts unticked
+        review = self.page.locator(".ant-modal").filter(has_text="Review")
+        terms = review.locator("input.ant-checkbox-input:not(:checked)")
+        self.safe_click(terms, "Check terms and conditions")
+        self.safe_click(review.get_by_role("button", name="Place order"), "Click Place order")
