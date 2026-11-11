@@ -170,3 +170,36 @@ class TestPropertyDetailActions:
                 detail.page.goto(url)
                 detail.toggle_favorite()
                 _favorite_settles(detail, False)
+
+
+class TestPropertyDetailMatchesDb:
+    """Read-only: figures on the page against PropertyInfo / PropertyFinance for the same property."""
+
+    def test_page_figures_match_db(self, detail, db_client):
+        info = db_client.fetch_one('SELECT id, bed, bath, "sqFt", "yearBuild", "rentPerMonth", "totalShare" FROM public."PropertyInfo" '
+                                   'WHERE name=%s AND "deletedAt" IS NULL', (PROPERTY_NAME,))
+        fin = db_client.fetch_one('SELECT "perSharePrice", "mortgageAmount", "mortgageInterestRate", "equityRaised", leverage, "purchasePrice", '
+                                  'improvements, "cohCosts", "sourcingFees", "totalCost" FROM public."PropertyFinance" '
+                                  'WHERE "propertyInfoId"=%s AND "deletedAt" IS NULL', (info["id"],))
+        D = Decimal
+        assert detail.summary_line.inner_text().split("•")[0].strip() == f"{info['bed']} bedrooms"
+        facts = re.findall(r"\d+", detail.summary_line.inner_text())
+        assert [int(x) for x in facts] == [info["bed"], info["bath"], info["sqFt"], info["yearBuild"]]
+        bad = []
+        for label, shown, stored in (
+            ("Monthly rent", detail.money("Monthly rent"), info["rentPerMonth"]),
+            ("Total Shares", detail.money("Total Shares"), info["totalShare"]),
+            ("Initial Offering Price", detail.money("Initial Offering Price"), fin["perSharePrice"]),
+            ("Mortgage amount", detail.money("Mortgage amount"), fin["mortgageAmount"]),
+            ("Mortgage interest rate", detail.money("Mortgage interest rate"), fin["mortgageInterestRate"]),
+            ("Equity raised", detail.money("Equity raised"), fin["equityRaised"]),
+            ("Leverage", detail.money("Leverage"), fin["leverage"]),
+            ("Purchase price", detail.to_decimal(detail.values("Purchase price")[0]), fin["purchasePrice"]),
+            ("Improvements", detail.money("Improvements"), fin["improvements"]),
+            ("Closing, offering & holding costs", detail.money("Closing, offering & holding costs"), fin["cohCosts"]),
+            ("Realbricks sourcing fee", detail.money("Realbricks sourcing fee"), fin["sourcingFees"]),
+            ("Total property cost", detail.money("Total property cost"), fin["totalCost"]),
+        ):
+            if abs(D(shown) - D(str(stored))) > D("0.01"):
+                bad.append(f"{label}: page {shown}, DB {stored}")
+        assert not bad, "; ".join(bad)
