@@ -51,14 +51,19 @@ jobs:
           MARKER: ${{ github.event.inputs.marker }}
         run: |
           mkdir -p reports screenshots
-          # push/PR: skip tests that mutate shared staging/DB state.
-          # schedule: full suite. dispatch: whatever marker was given.
+          # Read-only tests run in parallel (-n 4). Tests marked 'mutating' share two staging accounts, one order book
+          # and the admin approval queue, so they must run one at a time.
+          # push/PR: read-only only. schedule: read-only in parallel, then mutating serially.
+          # dispatch: whatever marker was given (serial, since it may include mutating tests).
           if [ "$EVENT" = "push" ] || [ "$EVENT" = "pull_request" ]; then
-            pytest -v -m "not mutating" --junitxml=reports/junit.xml
+            pytest -v -n 4 -m "not mutating" --junitxml=reports/junit.xml
           elif [ -n "$MARKER" ]; then
             pytest -v -m "$MARKER" --junitxml=reports/junit.xml
           else
-            pytest -v --junitxml=reports/junit.xml
+            status=0
+            pytest -v -n 4 -m "not mutating" --junitxml=reports/junit-readonly.xml || status=$?
+            pytest -v -m "mutating" --junitxml=reports/junit-mutating.xml || status=$?
+            exit $status
           fi
 
       - name: Upload test report
@@ -66,7 +71,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: junit-report
-          path: reports/junit.xml
+          path: reports/*.xml
           retention-days: 14
 
       - name: Upload failure screenshots
