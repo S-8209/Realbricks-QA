@@ -33,6 +33,9 @@ def test_portfolio_values_change_after_secondary_trade(admin_api, aged_trading_p
     buyer_id = next(u for u in pages if u != seller_id)
     seller_page, buyer_page = pages[seller_id], pages[buyer_id]
 
+    avg_price = D(str(db_client.fetch_one(
+        'SELECT "averagePrice" AS p FROM public."UserPropertyHoldings" WHERE "userId"=%s AND "propertyId"=%s AND "deletedAt" IS NULL',
+        (seller_id, SM_PROPERTY_ID))["p"]))   # the shares card is cost basis: shares x average price
     before = {"seller": _cards(seller_page), "buyer": _cards(buyer_page)}
     _place(seller_page, "sell", qty, price)
     try:
@@ -61,10 +64,11 @@ def test_portfolio_values_change_after_secondary_trade(admin_api, aged_trading_p
         bad.append(f"buyer wallet moved {delta['buyer']['wallet_balance']}, expected -{bt['amount']}")
     if abs(delta["seller"]["wallet_balance"] - D(str(st["amount"]))) > tol:
         bad.append(f"seller wallet moved {delta['seller']['wallet_balance']}, expected +{st['amount']}")
-    if delta["buyer"]["shares_investments"] <= 0:
-        bad.append(f"buyer shares investments did not rise: {delta['buyer']['shares_investments']}")
-    if delta["seller"]["shares_investments"] >= 0:
-        bad.append(f"seller shares investments did not fall: {delta['seller']['shares_investments']}")
+    # Buyer's shares enter at the trade price; the seller's leave at their average purchase price
+    if abs(delta["buyer"]["shares_investments"] - D(price) * qty) > tol:
+        bad.append(f"buyer shares investments moved {delta['buyer']['shares_investments']}, expected +{D(price) * qty}")
+    if abs(delta["seller"]["shares_investments"] + avg_price * qty) > tol:
+        bad.append(f"seller shares investments moved {delta['seller']['shares_investments']}, expected -{avg_price * qty:.2f}")
     for r in ("buyer", "seller"):
         parts = delta[r]["wallet_balance"] + delta[r]["shares_investments"]
         if abs(delta[r]["total_account_value"] - parts) > tol:
