@@ -101,6 +101,20 @@ class PropertyDetailPage(BasePage):
         self.page.keyboard.press("Enter")
         expect(self.performance_select).to_contain_text(option_text, timeout=TIMEOUT_MEDIUM)
 
+    def project(self, amount: str, option_text: str) -> None:
+        """Enter an amount, pick a scenario, and make sure the projection is showing. The projection line has been seen to
+        disappear after the scenario changes (the amount field re-renders), so re-enter the amount if it is not back in 5s."""
+        self.set_investment_amount(amount)
+        self.choose_performance(option_text)
+        for _ in range(3):
+            try:
+                self.hypothetical_return.wait_for(state="visible", timeout=5000)
+                return
+            except Exception:
+                logger.warning("Projection line missing after changing scenario; re-entering the amount")
+                self.set_investment_amount(amount)
+        expect(self.hypothetical_return).to_be_visible(timeout=TIMEOUT_MEDIUM)
+
     def projected_return(self) -> tuple:
         """(projected value, year) from the 'Hypothetical return' line, e.g. '$2,591.12 by 2046'."""
         expect(self.hypothetical_return).to_be_visible(timeout=TIMEOUT_MEDIUM)

@@ -98,8 +98,7 @@ class TestInvestmentCalculator:
     @pytest.mark.parametrize("option", list(PERFORMANCE))
     def test_projection_matches_formula(self, detail, option, amount):
         growth, dividend = PERFORMANCE[option]
-        detail.set_investment_amount(amount)  # the option only takes effect once an amount is entered
-        detail.choose_performance(option)
+        detail.project(amount, option)  # the option only takes effect once an amount is entered
         expected = _projected(amount, growth, dividend)
         expect(detail.hypothetical_return).to_contain_text(f"{expected:,.2f}", timeout=TIMEOUT_MEDIUM)
         value, year = detail.projected_return()
