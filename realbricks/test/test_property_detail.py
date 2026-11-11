@@ -53,6 +53,21 @@ class TestPropertyDetailPage:
         purchase = shown.pop()
         assert detail.money("Total property cost") == purchase + sum(expenses)
 
+    def test_leverage_matches_mortgage_share_of_cost(self, detail):
+        mortgage, cost, leverage = detail.money("Mortgage amount"), detail.money("Total property cost"), detail.money("Leverage")
+        expected = (mortgage / cost * 100) if cost else Decimal(0)
+        assert abs(leverage - expected) <= Decimal("0.01"), f"Leverage {leverage}%, mortgage/cost gives {expected:.2f}%"
+
+    def test_equity_raised_is_cost_less_mortgage(self, detail):
+        assert detail.money("Equity raised") == detail.money("Total property cost") - detail.money("Mortgage amount")
+
+    def test_buy_bar_agrees_with_offering_details(self, detail):
+        """The sticky Buy bar repeats the share price and availability; both must match the offering details."""
+        bar_price = detail.to_decimal(detail.page.get_by_text("Share Price").locator("xpath=following-sibling::*[1]").first.inner_text())
+        assert bar_price == detail.money("Initial Offering Price")
+        available = detail.page.get_by_text("Shares Available").locator("xpath=following-sibling::*[1]").first.inner_text().strip()
+        assert available == ("Yes" if detail.money("Shares Remaining") > 0 else "No")
+
     def test_faq_items_expand_and_collapse(self, detail):
         titles = [t for t in detail.faq_titles() if t != "Important Information"]
         assert titles, "No FAQ items"
