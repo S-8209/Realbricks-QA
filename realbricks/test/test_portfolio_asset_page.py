@@ -86,3 +86,25 @@ class TestAssetPageCalculations:
         pid, f = asset
         r = _list_row(holder_page, PROPERTIES[pid])
         assert r["best_bid"] == f["highest_bid"], f"list 'Best bid' {r['best_bid']}, asset page 'Highest bid' {f['highest_bid']}"
+
+
+@pytest.mark.parametrize("asset", list(PROPERTIES), indirect=True, ids=lambda p: PROPERTIES[p])
+def test_figures_match_holdings_in_db(asset, db_client):
+    """Read-only: every figure on the page against the user's UserPropertyHoldings row."""
+    pid, f = asset
+    h = db_client.fetch_one(
+        'SELECT "noOfShares", "averagePrice", "totalInvestmentAmount", "realizedGain", "equity" FROM public."UserPropertyHoldings" '
+        'WHERE "userId"=%s AND "propertyId"=%s AND "deletedAt" IS NULL', (int(TRADER_A["user_id"]), pid))
+    assert h, f"TRADER_A has no holdings row for property {pid}"
+    bad = []
+    for label, shown, stored in (
+        ("quantity", D(f["quantity"]), D(h["noOfShares"])),
+        ("position", f["position"], D(h["totalInvestmentAmount"]).quantize(CENT)),
+        ("total investment", f["total_investment"], D(h["totalInvestmentAmount"]).quantize(CENT)),
+        ("avg price", f["avg_price"], D(h["averagePrice"]).quantize(CENT)),
+        ("total gain", f["total_gain"], D(h["realizedGain"]).quantize(CENT)),
+        ("equity %", f["equity"], D(h["equity"]).quantize(D("0.1"))),
+    ):
+        if abs(shown - stored) > CENT:
+            bad.append(f"{label}: page {shown}, DB {stored}")
+    assert not bad, "; ".join(bad)
