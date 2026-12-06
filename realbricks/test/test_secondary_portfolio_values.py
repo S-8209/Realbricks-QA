@@ -24,6 +24,7 @@ def _cards(page) -> dict:
     return {k: D(str(clean_value(v))) for k, v in c.items()}
 
 
+@pytest.mark.smoke
 @pytest.mark.mutating
 def test_portfolio_values_change_after_secondary_trade(admin_api, aged_trading_pair, trading_pair, db_client):
     price, qty = f"{TRADE_PRICE:.2f}", TRADE_QTY

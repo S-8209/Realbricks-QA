@@ -10,6 +10,8 @@ from realbricks.test_data.secondary_trade_data import (
     BUY_MIN_PRICE_MESSAGE, SELL_MIN_PRICE_MESSAGE, BUY_MAX_PRICE_MESSAGE, MIN_SHARE_PRICE_MESSAGE,
 )
 
+pytestmark = pytest.mark.smoke
+
 logger = logging.getLogger(__name__)
 
 PRICE = f"{TRADE_PRICE:.2f}"

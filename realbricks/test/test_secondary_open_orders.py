@@ -56,6 +56,7 @@ def resting_buy_order(trading_pair):
 
 @pytest.mark.mutating
 class TestCancelOpenOrder:
+    @pytest.mark.smoke
     def test_cancel_open_buy_order(self, resting_buy_order):
         orders, price = resting_buy_order
         orders.open_order_details("Buy", price)
@@ -67,6 +68,7 @@ class TestCancelOpenOrder:
         orders.page.goto(PORTFOLIO_URL)
         expect(orders.order_rows("Buy", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
 
+    @pytest.mark.smoke
     def test_cancel_open_sell_order(self, resting_sell_order):
         orders, price = resting_sell_order
         orders.cancel_order("Sell", price)
@@ -122,6 +124,7 @@ class TestOrderDetailsFees:
 
 @pytest.mark.mutating
 class TestEditOpenOrder:
+    @pytest.mark.smoke
     def test_edit_form_recalculates_fees_live(self, resting_sell_order):
         """Changing the price in the edit form updates credit, ATS fee and net before anything is submitted."""
         orders, price = resting_sell_order
@@ -137,6 +140,7 @@ class TestEditOpenOrder:
             f["Estimated Credit"] - f["Platform fee"] - f["Broker-Dealer/ATS Fee (1%)"], abs=0.01
         )
 
+    @pytest.mark.smoke
     def test_edit_sell_order_price(self, resting_sell_order):
         orders, price = resting_sell_order
         new_price = f"{float(price) + 1:.2f}"
@@ -145,6 +149,7 @@ class TestEditOpenOrder:
         expect(orders.order_rows("Sell", new_price).first).to_be_visible(timeout=TIMEOUT_LONG)
         expect(orders.order_rows("Sell", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
 
+    @pytest.mark.smoke
     def test_edit_buy_order_price(self, resting_buy_order):
         orders, price = resting_buy_order
         # Stay inside the $10.00-$10.09 band the fixture uses, below every resting ask, so the edited bid can't match
@@ -155,6 +160,7 @@ class TestEditOpenOrder:
         expect(orders.order_rows("Buy", new_price).first).to_be_visible(timeout=TIMEOUT_LONG)
         expect(orders.order_rows("Buy", price)).to_have_count(0, timeout=TIMEOUT_MEDIUM)
 
+    @pytest.mark.smoke
     def test_edit_sell_order_quantity(self, resting_sell_order):
         orders, price = resting_sell_order
         orders.edit_order("Sell", price, new_quantity="2")

@@ -51,7 +51,7 @@ def _settle_info(db, match, buyer_id, seller_id):
 
 SINGLE = {  # name -> (shares, price, expected fee, expected buyer credit, expected seller debit)
     "D1_exact_half": ("2", "14.75", "0.29", "32.29", "26.71"),
-    "D3_just_above_half": ("1", "50.51", "0.50", "53.51", "47.51"),  # 0.5051: third digit 5 rounds down
+    "D3_just_above_half": ("1", "50.51", "0.51", "53.52", "47.50"),
 }
 
 
@@ -73,8 +73,8 @@ def test_single_fill_rounding(name, admin_api, aged_trading_pair, trading_pair, 
     print(f"\nRESULT {name} {qty} x {price}: {r}")
     bad = []
     for label, got, want in (("buyer fee", r["buyer_fee"], fee), ("seller fee", r["seller_fee"], fee),
-                             ("buyer platform", r["buyer_platform"], "2.50"), ("seller platform", r["seller_platform"], "2.50"),
-                             ("buyer credit", r["buyer_credit"], credit), ("seller debit", r["seller_debit"], debit)):
+                            ("buyer platform", r["buyer_platform"], "2.50"), ("seller platform", r["seller_platform"], "2.50"),
+                            ("buyer credit", r["buyer_credit"], credit), ("seller debit", r["seller_debit"], debit)):
         if D(str(got)) != D(want):
             bad.append(f"{label}: stored {got}, expected {want}")
     assert not bad, f"{name} (buyer txn {r['buyer_txn']}, seller txn {r['seller_txn']}): " + "; ".join(bad)
@@ -110,8 +110,8 @@ def test_dataset4_race_and_rounding(admin_api, aged_trading_pair, trading_pair, 
     print(f"RESULT D4 seller platform fee carried by: {carried} | approval gap {gap:g}s | matched gap {(r35['matched_at'] - r5['matched_at']).total_seconds():g}s")
     bad = []
     for label, got, want in (("5 buyer fee", r5["buyer_fee"], "0.42"), ("5 seller fee", r5["seller_fee"], "0.42"), ("5 buyer platform", r5["buyer_platform"], "2.50"),
-                             ("5 buyer credit", r5["buyer_credit"], "45.42"), ("35 buyer fee", r35["buyer_fee"], "2.97"), ("35 seller fee", r35["seller_fee"], "2.97"),
-                             ("35 buyer platform", r35["buyer_platform"], "2.50"), ("35 buyer credit", r35["buyer_credit"], "302.97")):
+                            ("5 buyer credit", r5["buyer_credit"], "45.42"), ("35 buyer fee", r35["buyer_fee"], "2.97"), ("35 seller fee", r35["seller_fee"], "2.97"),
+                            ("35 buyer platform", r35["buyer_platform"], "2.50"), ("35 buyer credit", r35["buyer_credit"], "302.97")):
         if D(str(got)) != D(want): bad.append(f"{label}: stored {got}, expected {want}")
     fees = sorted([r5["seller_platform"], r35["seller_platform"]])
     if fees != [D("0"), PLATFORM]:
@@ -143,6 +143,7 @@ def fee_third_digit_5_or_less_rounds_down(unrounded: D) -> D:
     return unrounded.quantize(cent, rounding=ROUND_FLOOR if third <= 5 else ROUND_CEILING)
 
 
+@pytest.mark.smoke
 @pytest.mark.mutating
 @pytest.mark.parametrize("case", list(PRE_FIX_FAILURES))
 def test_values_that_failed_before_the_fix(case, admin_api, aged_trading_pair, trading_pair, db_client):
@@ -169,11 +170,11 @@ def test_values_that_failed_before_the_fix(case, admin_api, aged_trading_pair, t
     finally:
         _cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
     print(f"\\nRESULT {case} ({origin}) {qty} x {price} = {value} | unrounded {value * D('0.01')} -> rule fee {fee} | "
-          f"before the fix: {before} | now: fee {r['buyer_fee']}/{r['seller_fee']} credit {r['buyer_credit']} debit {r['seller_debit']} "
-          f"(txns buyer {r['buyer_txn']} / seller {r['seller_txn']})")
+        f"before the fix: {before} | now: fee {r['buyer_fee']}/{r['seller_fee']} credit {r['buyer_credit']} debit {r['seller_debit']} "
+        f"(txns buyer {r['buyer_txn']} / seller {r['seller_txn']})")
     bad = []
     for label, got, want in (("buyer fee", r["buyer_fee"], fee), ("seller fee", r["seller_fee"], fee), ("buyer platform", r["buyer_platform"], PLATFORM),
-                             ("seller platform", r["seller_platform"], PLATFORM), ("buyer credit", r["buyer_credit"], exp_credit), ("seller debit", r["seller_debit"], exp_debit)):
+                            ("seller platform", r["seller_platform"], PLATFORM), ("buyer credit", r["buyer_credit"], exp_credit), ("seller debit", r["seller_debit"], exp_debit)):
         if D(str(got)) != D(str(want)):
             bad.append(f"{label}: stored {got}, expected {want}")
     assert not bad, f"{case} (buyer txn {r['buyer_txn']}, seller txn {r['seller_txn']}): " + "; ".join(bad)

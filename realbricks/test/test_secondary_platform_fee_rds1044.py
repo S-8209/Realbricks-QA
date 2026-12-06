@@ -46,6 +46,7 @@ def _approve_in_parallel(admin_api, match_ids):
     logger.info(f"Approved in parallel: {results}")
 
 
+@pytest.mark.smoke
 @pytest.mark.mutating
 @pytest.mark.parametrize("approval", ["parallel", "simultaneous", "reversed", "normal"])
 @pytest.mark.parametrize("big_side", ["seller", "buyer"])

@@ -8,6 +8,8 @@ from realbricks.Configs.constants import (
     SHARE_TYPE_FILTER_SECONDARY,
 )
 
+pytestmark = pytest.mark.smoke
+
 logger = logging.getLogger(__name__)
 
 PLATFORM_FEE = 2.5
