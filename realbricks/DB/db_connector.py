@@ -26,6 +26,10 @@ class DBConnector:
             port=self.tunnel.local_bind_port,
             database=os.getenv("DB_NAME"),
             user=os.getenv("DB_USER"),
+            # The link already runs inside the SSH tunnel. Postgres' own TLS handshake hangs on some networks, so it is
+            # off by default; set DB_SSLMODE=require to turn it back on.
+            sslmode=os.getenv("DB_SSLMODE", "disable"),
+            connect_timeout=30,
             password=os.getenv("DB_PASSWORD")
         )
 

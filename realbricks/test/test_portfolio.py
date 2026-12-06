@@ -5,7 +5,9 @@ import re
 import pytest
 from playwright.sync_api import Page
 from realbricks.test_data.portfolio_data import expected_open_order_headers
+from decimal import Decimal
 from realbricks.Page.portfolio_flow import Portfolio_Cal
+from realbricks.Page.my_assets_page import PortfolioAssets, money
 from realbricks.Utils.utils import clean_value, current_date, values_match
 from realbricks.Configs.constants import PLATFORM_FEE
 
@@ -16,42 +18,76 @@ logger = logging.getLogger(__name__)
 # ACCOUNT VALUE
 # ─────────────────────────────────────────
 
-def test_detailed_portfolio_account_value(logged_in_page: Page):
-    """Validate NAV, All Time Gain and Total Account Value math."""
-    logger.info("TC - Validating portfolio account value calculations")
-    portfolio = Portfolio_Cal(logged_in_page)
+def _open_account_value(page: Page) -> tuple:
+    portfolio = Portfolio_Cal(page)
     portfolio.portfolio_navigation()
     portfolio.total_account_value_detailed_data_pop_up()
+    values = {label: clean_value(text) for label, text in portfolio.popup_values().items()}
+    # read the card once the popup has data: before that the card still shows its $0.00 placeholder
+    card = clean_value(portfolio.total_account_value_data())
+    return portfolio, card, values
 
-    def get(label):
-        return clean_value(portfolio.total_account_value_detailed_data(label))
 
-    nav                    = get("Net Account Value(NAV)")
-    wallet                 = get("Total Wallet balance")
-    total_account_value    = get("Total Account Value*")
-    all_time_contributions = get("All time contributions")
-    realized_appreciation  = get("Realized share appreciation")
-    unrealized_appreciation= get("Unrealized share appreciation")
-    total_dividends        = get("Total dividends received")
-    all_time_gain          = get("All time gain*")
+def test_total_account_value_popup_follows_the_rules(logged_in_page: Page):
+    """Total Account Value popup: Total = NAV + wallet, All time gain = realized appreciation + dividends, and the
+    card on the Portfolio page shows the same Total. Unrealized appreciation is no longer a line."""
+    portfolio, card, v = _open_account_value(logged_in_page)
+    nav, wallet, total = v["Net Account Value(NAV)"], v["Total Wallet balance"], v["Total Account Value*"]
+    assert values_match(total, nav + wallet), f"Total Account Value {total} != NAV {nav} + wallet {wallet}"
+    expected_gain = v["Realized share appreciation"] + v["Total dividends received"]
+    assert values_match(v["All time gain*"], expected_gain), \
+        f"All time gain {v['All time gain*']} != realized {v['Realized share appreciation']} + dividends {v['Total dividends received']}"
+    assert values_match(card, total), f"Portfolio card shows {card}, the popup shows {total}"
+    assert not portfolio.popup_has_label("Unrealized share appreciation"), "Unrealized appreciation is not part of the rules"
 
-    logger.info(f"NAV={nav}, Wallet={wallet}, Total={total_account_value}")
-    logger.info(f"Contributions={all_time_contributions}, Realized={realized_appreciation}")
-    logger.info(f"Unrealized={unrealized_appreciation}, Dividends={total_dividends}")
-    logger.info(f"All Time Gain={all_time_gain}")
 
-    expected_nav   = all_time_contributions + unrealized_appreciation
-    expected_gain  = realized_appreciation + unrealized_appreciation + total_dividends
-    expected_total = nav + wallet
+def test_nav_is_shares_held_times_purchase_price(logged_in_page: Page):
+    """NAV = quantity x average price paid, summed over the My Assets rows (each lot at its own purchase price).
+    Average price is shown to the cent, so allow half a cent per share."""
+    assets = PortfolioAssets(logged_in_page).open()
+    if assets.open_order_rows():
+        pytest.skip("this account has open orders; whether pending shares count toward NAV is an open question")
+    rows = assets.asset_rows()
+    expected = sum(money(r["Quantity"]) * money(r["Avg Price Paid"]) for r in rows)
+    shares = sum(money(r["Quantity"]) for r in rows)
+    _, _, v = _open_account_value(logged_in_page)
+    nav = v["Net Account Value(NAV)"]
+    assert abs(Decimal(str(nav)) - expected) <= shares * Decimal("0.005") + Decimal("0.01"), \
+        f"NAV {nav} != sum of quantity x average price {expected}"
 
-    assert values_match(nav, expected_nav), \
-        f"NAV mismatch: got {nav}, expected {expected_nav}"
-    assert values_match(all_time_gain, expected_gain), \
-        f"All time gain mismatch: got {all_time_gain}, expected {expected_gain}"
-    assert values_match(total_account_value, expected_total), \
-        f"Total Account Value mismatch: got {total_account_value}, expected {expected_total}"
 
-    logger.info("TC - Account value calculations verified successfully")
+def test_all_time_contributions_equal_nav_when_nothing_was_sold(logged_in_page: Page):
+    """All time contributions count every buy, including shares since sold, so with no sales they equal NAV."""
+    _, _, v = _open_account_value(logged_in_page)
+    if v["Realized share appreciation"] != 0:
+        pytest.skip("this account has sold shares, so contributions legitimately exceed NAV")
+    assert values_match(v["All time contributions"], v["Net Account Value(NAV)"])
+
+
+@pytest.mark.xfail(reason="Suspected defect: the chart tooltip value is NAV ($1,520.70 for the QA user), not Total Account "
+                          "Value ($3,773.78 with a $2,253.08 wallet). Per the rules it should be Total Account Value.",
+                   strict=False)
+def test_chart_tooltip_value_is_total_account_value(logged_in_page: Page):
+    """The latest bar's value is the daily snapshot of Total Account Value (NAV + wallet)."""
+    portfolio, _, v = _open_account_value(logged_in_page)
+    logged_in_page.keyboard.press("Escape")
+    tip = portfolio.chart_tooltip()
+    assert values_match(clean_value(tip["value"]), v["Total Account Value*"]), \
+        f"chart shows {tip['value']}, Total Account Value is {v['Total Account Value*']}"
+
+
+@pytest.mark.xfail(reason="Needs confirmation: the latest bar showed $616.74 realized gains while the popup shows $619.74, "
+                          "a $3.00 gap. It may only be snapshot lag (the chart is a daily snapshot), or a real mismatch.",
+                   strict=False)
+def test_chart_tooltip_gains_and_dividends_match_the_popup(logged_in_page: Page):
+    """The latest bar's total share gains/losses and total dividends equal the popup's realized appreciation and dividends."""
+    portfolio, _, v = _open_account_value(logged_in_page)
+    logged_in_page.keyboard.press("Escape")
+    tip = portfolio.chart_tooltip()
+    assert values_match(clean_value(tip["gains"]), v["Realized share appreciation"]), \
+        f"chart gains {tip['gains']} vs popup realized {v['Realized share appreciation']}"
+    assert values_match(clean_value(tip["dividends"]), v["Total dividends received"]), \
+        f"chart dividends {tip['dividends']} vs popup {v['Total dividends received']}"
 
 
 # ─────────────────────────────────────────

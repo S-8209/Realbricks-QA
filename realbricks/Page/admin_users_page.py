@@ -66,3 +66,37 @@ class AdminUsersPage:
     @staticmethod
     def money(text: str) -> D:
         return D(re.sub(r"[^\d.\-]", "", text))
+
+    FILTERS = ["KYC APPROVED", "INVESTMENT STATUS", "REGULATION D STATUS", "ACCOUNT TYPE"]   # left to right; same names as their columns
+
+    def choose_filter(self, name: str, option: str) -> None:
+        """Pick an option in one of the four dropdown filters above the table."""
+        select = self.page.locator("[aria-haspopup=listbox]").nth(self.FILTERS.index(name))
+        select.click()
+        self.page.get_by_role("option", name=option, exact=True).click()
+        self.page.wait_for_timeout(3000)
+        self.page.wait_for_function("() => document.querySelectorAll('tbody tr').length > 0", timeout=TIMEOUT_LONG)
+        self.page.wait_for_timeout(500)
+
+    def filter_options(self, name: str) -> list:
+        select = self.page.locator("[aria-haspopup=listbox]").nth(self.FILTERS.index(name))
+        select.click()
+        options = [o.inner_text() for o in self.page.get_by_role("option").all()]
+        self.page.keyboard.press("Escape")
+        self.page.wait_for_timeout(400)
+        return options
+
+    def column(self, name: str) -> list:
+        """Text of one column for every row on the page (empty list when the table says there are no records)."""
+        idx = COLUMNS.index(name)
+        out = []
+        for r in self.rows.all():
+            cells = r.locator("td")
+            if cells.count() > idx:
+                out.append(cells.nth(idx).inner_text().strip())
+        return out
+
+    def sort_by(self, name: str) -> None:
+        self.page.locator("th").filter(has_text=re.compile(rf"^\s*{re.escape(name)}\s*$", re.I)).first.click()
+        self.page.wait_for_timeout(3000)
+        self.settle()

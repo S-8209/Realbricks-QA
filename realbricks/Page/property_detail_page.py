@@ -8,6 +8,20 @@ from realbricks.Page.base_page import BasePage
 logger = logging.getLogger(__name__)
 
 
+def first_open_property_name(page: Page) -> str:
+    """Name of the first property on the Invest page that has an enabled Buy now button (the one a user sees first)."""
+    # right after the PIN step the app is still finishing the login; going to Invest too early drops the session
+    page.wait_for_url(lambda url: "/login" not in url, timeout=TIMEOUT_MEDIUM * 2)
+    page.goto(BASE_URL, wait_until="domcontentloaded")
+    cards = page.locator(".m-slider-block__bottom")
+    cards.first.wait_for(state="attached", timeout=TIMEOUT_MEDIUM * 2)
+    for card in cards.all():
+        button = card.locator("button", has_text="Buy now")
+        if button.count() and button.first.is_enabled():
+            return card.locator("h4").first.inner_text().strip()
+    raise AssertionError("no property with an enabled Buy now button on the Invest page")
+
+
 class PropertyDetailPage(BasePage):
     """An Initial Offering property page (/property/initial/<id>), opened from a card on Invest."""
 
@@ -52,6 +66,10 @@ class PropertyDetailPage(BasePage):
         pair = self.pairs.filter(has=self.page.locator("[class*='__label']", has_text=re.compile(rf"^\s*{re.escape(label)}\s*$", re.I)))
         expect(pair.first).to_be_visible(timeout=TIMEOUT_MEDIUM)
         return pair.first.locator("[class*='__value']").inner_text().strip()
+
+    def has_label(self, label: str) -> bool:
+        """Whether the page shows a row with this label (not every property has mortgage rows, for example)."""
+        return self.pairs.filter(has=self.page.locator("[class*='__label']", has_text=re.compile(rf"^\s*{re.escape(label)}\s*$", re.I))).count() > 0
 
     def values(self, label: str) -> list:
         """Every value shown for a label (some, like 'Purchase price', appear in more than one section)."""

@@ -5,15 +5,15 @@ from decimal import Decimal, ROUND_HALF_UP
 import pytest
 from playwright.sync_api import Page, expect
 from realbricks.Configs.constants import TIMEOUT_MEDIUM
-from realbricks.Page.property_detail_page import PropertyDetailPage
-from realbricks.test_data.property_detail_data import PROPERTY_NAME
+from realbricks.Page.property_detail_page import PropertyDetailPage, first_open_property_name
 
 logger = logging.getLogger(__name__)
 
 
 @pytest.fixture
 def detail(logged_in_page: Page) -> PropertyDetailPage:
-    page = PropertyDetailPage(logged_in_page, PROPERTY_NAME)
+    # the first property a user sees on Invest with an enabled Buy now, so the tests follow whatever is currently open
+    page = PropertyDetailPage(logged_in_page, first_open_property_name(logged_in_page))
     page.open_from_invest()
     return page
 
@@ -21,7 +21,7 @@ def detail(logged_in_page: Page) -> PropertyDetailPage:
 class TestPropertyDetailPage:
     def test_opens_from_invest_card(self, detail):
         expect(detail.page).to_have_url(re.compile(r"/property/initial/\d+$"))
-        expect(detail.header_name).to_have_text(PROPERTY_NAME)
+        expect(detail.header_name).to_have_text(detail.property_name)
         expect(detail.page.get_by_text("Initial Offering").first).to_be_visible()
 
     def test_back_link_returns_to_invest(self, detail):
@@ -41,8 +41,10 @@ class TestPropertyDetailPage:
     def test_offering_details_are_consistent(self, detail):
         shares, price = detail.money("Total Shares"), detail.money("Initial Offering Price")
         remaining = detail.money("Shares Remaining")
-        assert detail.money("Equity raised") == shares * price, "Equity raised != total shares x offering price"
         assert 0 <= remaining <= shares, f"Shares remaining {remaining} outside 0..{shares}"
+        if not detail.has_label("Equity raised"):
+            pytest.skip(f"{detail.property_name} shows no Equity raised row; only the shares-remaining check applied")
+        assert detail.money("Equity raised") == shares * price, "Equity raised != total shares x offering price"
 
     def test_offering_expenses_add_up(self, detail):
         expenses = [detail.money(label) for label in (
@@ -54,11 +56,15 @@ class TestPropertyDetailPage:
         assert detail.money("Total property cost") == purchase + sum(expenses)
 
     def test_leverage_matches_mortgage_share_of_cost(self, detail):
+        if not detail.has_label("Mortgage amount"):
+            pytest.skip(f"{detail.property_name} has no mortgage rows (Mortgage amount / Leverage)")
         mortgage, cost, leverage = detail.money("Mortgage amount"), detail.money("Total property cost"), detail.money("Leverage")
         expected = (mortgage / cost * 100) if cost else Decimal(0)
         assert abs(leverage - expected) <= Decimal("0.01"), f"Leverage {leverage}%, mortgage/cost gives {expected:.2f}%"
 
     def test_equity_raised_is_cost_less_mortgage(self, detail):
+        if not detail.has_label("Mortgage amount"):
+            pytest.skip(f"{detail.property_name} has no mortgage rows (Mortgage amount / Equity raised)")
         assert detail.money("Equity raised") == detail.money("Total property cost") - detail.money("Mortgage amount")
 
     def test_buy_bar_agrees_with_offering_details(self, detail):
@@ -155,7 +161,7 @@ class TestPropertyDetailActions:
         """Favoriting changes the account's saved list, so it is always put back at the end."""
         url = detail.page.url
         if detail.is_favorited():
-            pytest.skip(f"{PROPERTY_NAME} is already a favorite for this account")
+            pytest.skip(f"{detail.property_name} is already a favorite for this account")
         detail.page.goto(url)
         expect(detail.header_name).to_be_visible(timeout=TIMEOUT_MEDIUM)
         try:
@@ -176,7 +182,7 @@ class TestPropertyDetailMatchesDb:
 
     def test_page_figures_match_db(self, detail, db_client):
         info = db_client.fetch_one('SELECT id, bed, bath, "sqFt", "yearBuild", "rentPerMonth", "totalShare" FROM public."PropertyInfo" '
-                                   'WHERE name=%s AND "deletedAt" IS NULL', (PROPERTY_NAME,))
+                                   'WHERE name=%s AND "deletedAt" IS NULL', (detail.property_name,))
         fin = db_client.fetch_one('SELECT "perSharePrice", "mortgageAmount", "mortgageInterestRate", "equityRaised", leverage, "purchasePrice", '
                                   'improvements, "cohCosts", "sourcingFees", "totalCost" FROM public."PropertyFinance" '
                                   'WHERE "propertyInfoId"=%s AND "deletedAt" IS NULL', (info["id"],))
@@ -185,20 +191,23 @@ class TestPropertyDetailMatchesDb:
         facts = re.findall(r"\d+", detail.summary_line.inner_text())
         assert [int(x) for x in facts] == [info["bed"], info["bath"], info["sqFt"], info["yearBuild"]]
         bad = []
-        for label, shown, stored in (
-            ("Monthly rent", detail.money("Monthly rent"), info["rentPerMonth"]),
-            ("Total Shares", detail.money("Total Shares"), info["totalShare"]),
-            ("Initial Offering Price", detail.money("Initial Offering Price"), fin["perSharePrice"]),
-            ("Mortgage amount", detail.money("Mortgage amount"), fin["mortgageAmount"]),
-            ("Mortgage interest rate", detail.money("Mortgage interest rate"), fin["mortgageInterestRate"]),
-            ("Equity raised", detail.money("Equity raised"), fin["equityRaised"]),
-            ("Leverage", detail.money("Leverage"), fin["leverage"]),
-            ("Purchase price", detail.to_decimal(detail.values("Purchase price")[0]), fin["purchasePrice"]),
-            ("Improvements", detail.money("Improvements"), fin["improvements"]),
-            ("Closing, offering & holding costs", detail.money("Closing, offering & holding costs"), fin["cohCosts"]),
-            ("Realbricks sourcing fee", detail.money("Realbricks sourcing fee"), fin["sourcingFees"]),
-            ("Total property cost", detail.money("Total property cost"), fin["totalCost"]),
-        ):
+        # (label, DB value, needed only when the page shows the row): not every property has mortgage rows
+        rows = (
+            ("Monthly rent", info["rentPerMonth"]), ("Total Shares", info["totalShare"]),
+            ("Initial Offering Price", fin["perSharePrice"]), ("Mortgage amount", fin["mortgageAmount"]),
+            ("Mortgage interest rate", fin["mortgageInterestRate"]), ("Equity raised", fin["equityRaised"]),
+            ("Leverage", fin["leverage"]), ("Purchase price", fin["purchasePrice"]), ("Improvements", fin["improvements"]),
+            ("Closing, offering & holding costs", fin["cohCosts"]), ("Realbricks sourcing fee", fin["sourcingFees"]),
+            ("Total property cost", fin["totalCost"]),
+        )
+        checked = 0
+        for label, stored in rows:
+            if not detail.has_label(label):
+                logger.info(f"{detail.property_name}: no '{label}' row on the page, skipped")
+                continue
+            shown = detail.to_decimal(detail.values(label)[0]) if label == "Purchase price" else detail.money(label)
+            checked += 1
             if abs(D(shown) - D(str(stored))) > D("0.01"):
                 bad.append(f"{label}: page {shown}, DB {stored}")
+        assert checked >= 6, f"only {checked} figures were on the page to compare"
         assert not bad, "; ".join(bad)

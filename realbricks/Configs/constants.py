@@ -44,6 +44,13 @@ NEW_USER = {
     "pin"     : DEFAULT_PIN,
 }
 
+# Brand-new account with no orders and no assets (empty Portfolio page)
+EMPTY_PORTFOLIO_USER = {
+    "email": os.getenv("EMPTY_PORTFOLIO_USER_EMAIL"),
+    "password": os.getenv("EMPTY_PORTFOLIO_USER_PASSWORD"),
+    "pin": QA_USER["pin"],
+}
+
 B_T_USER = {
     "email"   : os.getenv("BT_USER_EMAIL"),
     "password": os.getenv("BT_USER_PASSWORD"),

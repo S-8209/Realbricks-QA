@@ -73,7 +73,30 @@ class Portfolio_Cal(BasePage):
             """,
             timeout=TIMEOUT_SHORT,
         )
+        # the wait above can pass while the popup is still empty, so also wait for its last row
+        self.page.locator(".ant-modal-content").last.get_by_text("All time gain").wait_for(timeout=20000)
         logger.info("P&L popup loaded successfully")
+
+    def popup_values(self) -> Dict[str, str]:
+        """Every label -> value pair in the open Total Account Value popup, read by label."""
+        labels = ["Net Account Value(NAV)", "Total Wallet balance", "Total Account Value*", "All time contributions",
+                  "Realized share appreciation", "Total dividends received", "All time gain*"]
+        return {label: self.total_account_value_detailed_data(label) for label in labels}
+
+    def popup_has_label(self, label: str) -> bool:
+        return self.page.locator(".ant-modal-content").last.get_by_text(label).count() > 0
+
+    def chart_tooltip(self, from_end: int = 0) -> Dict[str, str]:
+        """Hover a bar of the Portfolio Performance chart (0 = the latest) and return its tooltip as
+        {value, date, gains, dividends}."""
+        self.page.locator(".recharts-wrapper").scroll_into_view_if_needed()
+        bars = self.page.locator(".recharts-bar-rectangle")
+        bars.first.wait_for(state="attached", timeout=20000)
+        bars.nth(bars.count() - 1 - from_end).hover(force=True)
+        tip = self.page.locator(".recharts-tooltip-wrapper")
+        tip.get_by_text("total dividends received").wait_for(timeout=10000)
+        lines = [l.strip() for l in tip.first.inner_text().split("\n") if l.strip()]
+        return {"value": lines[0], "date": lines[1], "gains": lines[2], "dividends": lines[3]}
 
     def total_account_value_detailed_data(self, label: str) -> str:
         """Extract a value from the detailed popup by label."""

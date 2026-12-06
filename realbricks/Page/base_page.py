@@ -70,11 +70,11 @@ class BasePage:
         (e.g. a new tab).
         """
         trigger_locator.click()
-        page.wait_for_selector(
-            ".ant-select-item-option-content", state="visible", timeout=TIMEOUT_MEDIUM
-        )
-        virtual_list = page.locator(".rc-virtual-list-holder")
-        option = page.locator(".ant-select-item-option-content", has_text=option_text)
+        # antd keeps the option lists of dropdowns opened earlier mounted but hidden, so only look at the open one
+        open_list = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")
+        open_list.locator(".ant-select-item-option-content").first.wait_for(state="visible", timeout=TIMEOUT_MEDIUM)
+        virtual_list = open_list.locator(".rc-virtual-list-holder")
+        option = open_list.locator(".ant-select-item-option-content", has_text=option_text)
 
         for _ in range(10):
             if option.count() > 0 and option.first.is_visible():
@@ -93,11 +93,11 @@ class BasePage:
         (e.g. a new tab).
         """
         trigger_locator.click()
-        page.wait_for_selector(
-            ".ant-select-item-option-content", state="visible", timeout=TIMEOUT_MEDIUM
-        )
-        virtual_list = page.locator(".rc-virtual-list-holder")
-        option = page.locator(".ant-select-item-option-content", has_text=option_text)
+        # antd keeps the option lists of dropdowns opened earlier mounted but hidden, so only look at the open one
+        open_list = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)")
+        open_list.locator(".ant-select-item-option-content").first.wait_for(state="visible", timeout=TIMEOUT_MEDIUM)
+        virtual_list = open_list.locator(".rc-virtual-list-holder")
+        option = open_list.locator(".ant-select-item-option-content", has_text=option_text)
 
         for _ in range(10):
             if option.count() > 0 and option.first.is_visible():

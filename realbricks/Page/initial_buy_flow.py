@@ -92,7 +92,29 @@ class BuyFlow(BasePage):
         logger.info("Starting buy share flow")
         self.click_buy_now()
         self.fill_pin(self.page, pin)
+        self.complete_financial_info_if_asked()
         logger.info("Buy share flow initiated")
+
+    FINANCIAL_POPUP_TITLE = "Update Your Financial Information"
+
+    def complete_financial_info_if_asked(self, income: str = "$100,001 - $200,000",
+                                         net_worth: str = "$150,001 - $500,000") -> bool:
+        """RDS-1100: a user with no annual income / net worth on file gets a pop-up after the PIN, before the buy form.
+        Fill both fields and Save & Continue (the buy form then opens by itself). Returns True if the pop-up was shown.
+        It is shown only once per user: after saving, later Buy Now clicks go straight to the buy form."""
+        popup = self.page.locator(".ant-modal-wrap:visible").filter(has_text=self.FINANCIAL_POPUP_TITLE)
+        try:
+            popup.first.wait_for(state="visible", timeout=6000)
+        except Exception:
+            return False
+        options = ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content"
+        for index, choice in enumerate((income, net_worth)):
+            popup.locator(".ant-select-selector").nth(index).click(force=True)
+            self.page.locator(options, has_text=choice).first.click()
+        popup.get_by_role("button", name="Save & Continue").click()
+        popup.first.wait_for(state="hidden", timeout=15000)
+        logger.info("Financial information pop-up completed")
+        return True
 
     def share_selection(self, share_type: str, amount: Optional[int] = None) -> None:
         """

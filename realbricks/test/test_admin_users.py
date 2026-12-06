@@ -98,3 +98,41 @@ class TestUserRowMatchesDb:
         if row["REGISTERED ON"] != user["createdAt"].strftime("%m/%d/%Y"):
             bad.append(f"registered on: admin {row['REGISTERED ON']}, DB {user['createdAt']:%m/%d/%Y}")
         assert not bad, "; ".join(bad)
+
+
+FILTER_EXPECTED = {   # filter -> {option: text the matching column shows}
+    "KYC APPROVED": {"Yes": "Yes", "No": "No"},
+    "INVESTMENT STATUS": {"Invested": "Invested", "Not Invested": "Not Invested"},
+    "REGULATION D STATUS": {"Approved": "Approved", "Not Approved": "Not Approved", "Pending": "Pending", "Not Requested": "Not Requested"},
+    "ACCOUNT TYPE": {"Individual": "INDIVIDUAL", "Entity": "ENTITY"},
+}
+
+
+class TestUserFilters:
+    @pytest.mark.parametrize("name", list(FILTER_EXPECTED))
+    def test_filter_offers_the_expected_options(self, users, name):
+        assert users.filter_options(name) == list(FILTER_EXPECTED[name])
+
+    @pytest.mark.parametrize("name,option", [(n, o) for n, opts in FILTER_EXPECTED.items() for o in opts])
+    def test_filter_only_returns_matching_users(self, users, name, option):
+        users.choose_filter(name, option)
+        values = users.column(name)
+        expected = FILTER_EXPECTED[name][option]
+        assert all(v.upper() == expected.upper() for v in values), f"{name}={option}: rows show {sorted(set(values))}"
+
+    def test_two_filters_combine(self, users):
+        users.choose_filter("ACCOUNT TYPE", "Entity")
+        users.choose_filter("INVESTMENT STATUS", "Not Invested")
+        kinds, status = users.column("ACCOUNT TYPE"), users.column("INVESTMENT STATUS")
+        assert kinds and all(k.upper() == "ENTITY" for k in kinds)
+        assert all(s == "Not Invested" for s in status)
+
+
+class TestUserSorting:
+    def test_email_sorts_ascending_then_descending(self, users):
+        users.sort_by("EMAIL")
+        first = [e.lower() for e in users.emails()]
+        users.sort_by("EMAIL")
+        second = [e.lower() for e in users.emails()]
+        assert sorted(first) == first or sorted(first, reverse=True) == first, f"first click not sorted: {first}"
+        assert first != second and (sorted(second) == second or sorted(second, reverse=True) == second), "second click did not reverse the order"

@@ -26,6 +26,7 @@ class TestBuyFlow:
     # ─────────────────────────────────────────
 
     @pytest.mark.run(order=1)
+    @pytest.mark.mutating   # places a real primary order on staging
     def test_buy_custom_amount_wallet(self, logged_in_page: Page):
         """TC01 - Buy shares with custom amount using wallet — verify order appears in portfolio."""
         logger.info("TC01 - Buy custom amount with wallet")
@@ -46,6 +47,7 @@ class TestBuyFlow:
             raise
 
     @pytest.mark.run(order=2)
+    @pytest.mark.mutating   # places a real primary order on staging
     def test_buy_custom_amount_bank(self, logged_in_page: Page):
         """TC02 - Buy shares with custom amount using bank."""
         logger.info("TC02 - Buy custom amount with bank")
@@ -195,6 +197,7 @@ class TestBuyFlow:
     # ─────────────────────────────────────────
 
     @pytest.mark.run(order=7)
+    @pytest.mark.mutating   # places a real primary order on staging
     def test_buy_max_amount_wallet(self, logged_in_page: Page):
         """TC08 - Buy max shares using wallet — runs last to avoid disabling buy button."""
         logger.info("TC08 - Buy max amount with wallet")
