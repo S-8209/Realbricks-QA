@@ -3,5 +3,9 @@ pytest==8.3.5
 pytest-playwright==0.5.2
 pytest-base-url==2.1.0
 requests==2.32.4
+chardet<6  # chardet 6+ makes requests print a RequestsDependencyWarning
 python-dotenv
 pytest-xdist==3.6.1
+
+Appium-Python-Client>=4.0
+selenium>=4.20
