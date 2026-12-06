@@ -42,6 +42,7 @@ class TestEntitySignUp:
         logger.info(f"TC01 - Entity signed up: {entity_signup['email']}")
 
     
+    @pytest.mark.smoke
     def test_entity_sign_up_and_onboarding(self, sign_up_page: Page, entity_signup):
         """
         TC27 - Entity user completes full signup and onboarding flow end-to-end.
@@ -53,9 +54,9 @@ class TestEntitySignUp:
         4. Submit signup form
         5. Email verification
         6. PIN setup
-        7. Entity address information
-        8. KYC details (SSN, EIN, DOB)
-        9. Entity documentation upload
+        7. Entity documentation upload
+        8. Entity address information
+        9. KYC details (SSN, EIN, DOB)
         10. Investment range and Dwolla acceptance
         11. Bank account linking
         12. Marketplace access verification
@@ -88,21 +89,21 @@ class TestEntitySignUp:
         sign.pin_setup()
         logger.info("✓ PIN created and confirmed")
         
-        # ── STEP 7: Entity address ──
-        logger.info("\n[Step 7/12] Entity address information")
+        # ── STEP 7: Entity documentation ──
+        logger.info("\n[Step 7/12] Entity documentation upload")
+        sign.entity_kyb_upload()
+        doc_type = entity_signup.get("entity_doc_type", "Articles of Incorporation")
+        logger.info(f"✓ Document uploaded: {doc_type}")
+        
+        # ── STEP 8: Entity address ──
+        logger.info("\n[Step 8/12] Entity address information")
         sign.entity_address()
         logger.info(f"✓ Address filled: {entity_signup['city']}, {entity_signup['state']}")
         
-        # ── STEP 8: KYC details ──
-        logger.info("\n[Step 8/12] KYC details (SSN, EIN, DOB)")
+        # ── STEP 9: KYC details ──
+        logger.info("\n[Step 9/12] KYC details (SSN, EIN, DOB)")
         sign.entity_kyc()
         logger.info("✓ KYC details completed (SSN, DOB, EIN if provided)")
-        
-        # ── STEP 9: Entity documentation ──
-        logger.info("\n[Step 9/12] Entity documentation upload")
-        sign.entity_kyb_upload()
-        doc_type = entity_signup.get("doc_type", "Articles of Incorporation")
-        logger.info(f"✓ Document uploaded: {doc_type}")
         
         # ── STEP 10: Investment range and Dwolla ──
         logger.info("\n[Step 10/12] Investment range and Dwolla terms")

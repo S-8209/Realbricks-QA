@@ -20,6 +20,8 @@ _BASE_USER = {
     "year":                "1975",
     "investment_range":    "$2,001 - $10,000",
     "investment_state":    "Alabama",
+    "annual_income":       "$100,001 - $200,000",
+    "net_worth":           "$150,001 - $500,000",
 }
 
 # ── Valid sign up details ──────────────────────────────────────────────────────

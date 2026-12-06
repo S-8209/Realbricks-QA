@@ -11,6 +11,7 @@ from realbricks.test_data.sign_up_data import (
 )
 from realbricks.Configs.constants import SIGN_UP_URL, SUCCESS_SIGN_UP_URL, INITIAL_MARKETPLACE_URL
 from realbricks.Page.sign_up import SignUp ,EntitySignUp
+from realbricks.Utils.utils import _random_email
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ class TestSignUp:
             logger.error(f"TC02 failed: {str(e)}")
             raise
 
+    @pytest.mark.smoke
     def test_sign_up_and_onboarding(self, sign_up_page: Page, default_user):
         """TC03 - Valid user can sign up and complete full onboarding."""
         logger.info("TC03 - Starting sign up + onboarding test")
@@ -88,13 +90,14 @@ class TestSignUp:
             logger.error(f"TC04 failed: {str(e)}")
             raise
 
+    @pytest.mark.smoke
     def test_existing_email(self, sign_up_page: Page):
         """TC05 - Sign up with existing email shows error."""
         logger.info("TC05 - Testing existing email sign up")
         try:
             sign = SignUp(sign_up_page, User_with_existing_email)
             sign.sign_up()
-            sign.submit_sign_up()
+            sign.submit_sign_up(wait_for_confirmation=False)   # a duplicate never reaches the "check your inbox" page
             expect(sign.loc_duplicate_email).to_be_visible()
             logger.info(f"TC05 - Email already exists: {User_with_existing_email['email']}")
         except Exception as e:
@@ -165,7 +168,7 @@ class TestSignUp:
         """TC10 - Valid user can complete onboarding with ID upload."""
         logger.info("TC10 - Starting onboarding with ID upload")
         try:
-            sign = SignUp(sign_up_page, Id_upload_user)
+            sign = SignUp(sign_up_page, {**Id_upload_user, "email": _random_email()})   # a fixed email can only sign up once
             sign.sign_up()
             sign.submit_sign_up()
             sign.email_verification()

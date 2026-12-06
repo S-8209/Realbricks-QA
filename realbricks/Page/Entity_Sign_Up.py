@@ -3,8 +3,10 @@ EntitySignUp - Page Object for Entity/Trust Signup and Onboarding
 """
 
 import logging
+import re
 from typing import Optional
-from playwright.sync_api import Page
+from playwright.sync_api import Error as PlaywrightError, Page
+from realbricks.Configs.constants import UPLOAD_ID
 from realbricks.Page.sign_up import SignUp
 
 logger = logging.getLogger(__name__)
@@ -133,8 +135,17 @@ class EntitySignUp(SignUp):
         
         logger.info(f"Entity details filled: {self.u['entity_name']}")
 
+    def _answer_us_person_if_asked(self) -> None:
+        """Some accounts get a US-person question before the address form."""
+        question = self.np.get_by_role("radio", name="Yes")
+        question.or_(self.np.locator("#address")).first.wait_for()
+        if question.is_visible():
+            question.check()
+            self.click_continue(self.np)
+            logger.info("US person question answered")
+
     # ========================================================================
-    # Step 2: Entity Address (Residential + Entity Address)
+    # Step 3: Entity Address (Residential + Entity Address)
     # ========================================================================
 
     def entity_address(self) -> None:
@@ -146,37 +157,32 @@ class EntitySignUp(SignUp):
         
         self.u = self.user
         
-        self.np.get_by_role("radio", name="Yes").check()
-        self.click_continue(self.np)
-        logger.info("US person question answered")
+        self._answer_us_person_if_asked()
 
-        self.safe_fill(self.np.get_by_role("textbox", name="Residential address"), 
-                      self.u["residential_address"], "residential_address")
-        self.safe_fill(self.np.get_by_role("textbox", name="City"), 
-                      self.u["city"], "city")
+        self.safe_fill(self.np.locator("#address"), self.u["residential_address"], "residential_address")
+        self.safe_fill(self.np.locator("#city"), self.u["city"], "city")
         self.select_dropdown_option_on(
             self.np,
             trigger_locator=self.np.locator(".ant-select-selector").first,
             option_text=self.u.get("state", "Georgia"),
         )
-        self.safe_fill(self.np.get_by_role("textbox", name="Zip code"), 
-                      self.u["zip"], "zip")
-        self.np.get_by_role("textbox", name="Zip code").press("Tab")
+        self.safe_fill(self.np.locator("#zipCode"), self.u["zip"], "zip")
+        self.np.locator("#zipCode").press("Tab")
 
         if self.u.get("same_as_residential", True):
             self.np.get_by_role("checkbox", name="My entity address is the same").check()
             logger.info("Entity address: same as residential")
         else:
-            self.safe_fill(self.np.get_by_role("textbox", name="Entity address"), 
+            self.safe_fill(self.np.locator("#entityAddress"), 
                           self.u["entity_address"], "entity_address")
-            self.safe_fill(self.np.get_by_role("textbox", name="Entity city"), 
+            self.safe_fill(self.np.locator("#entityCity"), 
                           self.u["entity_city"], "entity_city")
             self.select_dropdown_option_on(
                 self.np,
                 trigger_locator=self.np.locator(".ant-select-selector").nth(1),
                 option_text=self.u["entity_state"],
             )
-            self.safe_fill(self.np.get_by_role("textbox", name="Entity zip code"), 
+            self.safe_fill(self.np.locator("#entityZipCode"), 
                           self.u["entity_zip"], "entity_zip")
             logger.info("Entity address: different from residential")
         
@@ -184,7 +190,7 @@ class EntitySignUp(SignUp):
         logger.info("Address step completed")
 
     # ========================================================================
-    # Step 3: KYC Details (SSN, EIN, DOB)
+    # Step 4: KYC Details (SSN, EIN, DOB)
     # ========================================================================
 
     def entity_kyc(self) -> None:
@@ -212,7 +218,7 @@ class EntitySignUp(SignUp):
         logger.info("KYC details completed")
 
     # ========================================================================
-    # Step 4: Entity Documentation Upload
+    # Step 2: Entity Documentation Upload (comes straight after the PIN)
     # ========================================================================
 
     def entity_kyb_upload(self) -> None:
@@ -221,16 +227,18 @@ class EntitySignUp(SignUp):
             self.np = self.page
         
         self.u = self.user
-        doc_type = self.u.get("doc_type", "Articles of Incorporation")
-        doc_path = self.u.get("doc_file_path", "tests/fixtures/Sample_Test_Document_3.pdf")
-        
-        self.safe_click(self.np.locator("#entity-doc-type-anchor"), "Entity doc type dropdown")
-        self.safe_click(
-            self.np.get_by_title(doc_type, exact=True).locator("div"),
-            f"Document type: {doc_type}"
-        )
+        doc_type = self.u.get("entity_doc_type", "Articles of Incorporation")
+        doc_path = self.u.get("entity_doc_path", UPLOAD_ID)
+
+        selector = self.np.locator(".ant-select-selector").first
+        selector.wait_for()
+        if doc_type not in selector.inner_text():
+            self.safe_click(selector, "Entity doc type dropdown")
+            self.safe_click(self.np.get_by_title(doc_type, exact=True), f"Document type: {doc_type}")
         self.np.locator('input[type="file"]').set_input_files(doc_path)
         self.click_continue(self.np)
+        # The upload to storage sometimes sits at 0% for a while on staging
+        self.np.get_by_role("radio", name="Yes").or_(self.np.locator("#address")).first.wait_for(timeout=120_000)
         logger.info(f"Entity document uploaded: {doc_type} from {doc_path}")
 
     # ========================================================================
@@ -238,85 +246,77 @@ class EntitySignUp(SignUp):
     # ========================================================================
 
     def entity_investment_and_dwolla(self) -> None:
-        """Fill investment range, preferred state, and accept Dwolla terms."""
+        """Same page as for individuals: investment range, income, net worth, preferred state, then Dwolla terms."""
         if not self.np:
             self.np = self.page
-        
+
         self.u = self.user
-        
-        self.safe_click(
-            self.np.get_by_role("radio", name=self.u["investment_range"]),
-            f"Investment range: {self.u['investment_range']}"
-        )
-        self.select_dropdown_option_on(
-            self.np,
-            trigger_locator=self.np.locator("#preferredState1"),
-            option_text=self.u["investment_state"],
-        )
-        self.safe_click(
-            self.np.get_by_role("checkbox", name="I agree to not invest"),
-            "Investment agreement checkbox"
-        )
-        self.click_continue(self.np)
-        logger.info("Investment preferences completed")
-        
-        self.safe_click(
-            self.np.locator("div").filter(
-                has_text="I have read and agree to Dwolla"
-            ).get_by_label(""),
-            "Dwolla Privacy Policy checkbox"
-        )
-        self.safe_click(
-            self.np.get_by_label("").nth(1),
-            "Dwolla Terms checkbox"
-        )
-        self.safe_click(self.np.get_by_role("link", name="Confirm"), "Dwolla Confirm link")
-        logger.info("Dwolla terms accepted")
+        self.Investment_range()
 
     # ========================================================================
     # Step 6: Bank Linking (Plaid)
     # ========================================================================
 
     def link_bank(self) -> None:
-        """Link bank account via Plaid (Chase test flow)."""
+        """Link a sandbox bank through Plaid. A failed first attempt is retried once on the same account."""
         if not self.np:
             self.np = self.page
-        
-        self.np.goto(
-            "https://www.staging-fe.realbricks.com/sign-up/linkbank"
-            "?utm_source=onboarding&utm_medium=web&utm_content=onboarding_complete"
-        )
+
+        # The app moves here itself once the Dwolla terms are saved; navigating early can cut that save off
+        self.np.wait_for_url(re.compile(r"/sign-up/linkbank"), timeout=60_000)
+        bank_page = self.np.url
+        try:
+            self._link_bank_once()
+        except PlaywrightError as error:
+            logger.warning(f"Bank linking failed, retrying on the same account: {str(error).splitlines()[0]}")
+            for popup in [p for p in self.np.context.pages if p != self.np]:
+                popup.close()
+            self.np.goto(bank_page)
+            self._link_bank_once()
+
+    def _link_bank_once(self) -> None:
+        self.np.wait_for_load_state("networkidle")   # an earlier click is ignored while the page is still loading
+        # A success notification from the previous step can cover the button
+        for close in self.np.locator(".ant-notification-notice-close").all():
+            close.click()
+        self.np.locator(".ant-notification-notice").first.wait_for(state="hidden")
         self.safe_click(self.np.get_by_role("button", name="Connect bank"), "Connect bank button")
+        # Realbricks shows its own "uses Plaid to link your bank" dialog before Plaid opens
+        # The dialog re-renders while Plaid loads behind it, so wait for Plaid's (still hidden) frame first
+        self.np.locator('iframe[title="Plaid Link"]').wait_for(state="attached", timeout=60_000)
+        self.safe_click(self.np.locator("button.bank-btn"), "Plaid introduction Continue")
         
         plaid = self.np.locator('iframe[title="Plaid Link"]').content_frame
-        self.safe_click(
-            plaid.get_by_role("button", name="Continue without phone number"),
-            "Skip phone verification"
-        )
-        self.safe_click(plaid.get_by_role("button", name="Continue"), "Plaid Continue")
+        # Plaid renders slowly, and skips the phone screen on some retries
+        plaid.get_by_role("button").first.wait_for(timeout=90_000)
+        skip_phone = plaid.get_by_role("button", name="Continue without phone number")
+        skip_phone.or_(plaid.get_by_role("button", name="Chase")).first.wait_for(timeout=90_000)
+        if skip_phone.is_visible():
+            self.safe_click(skip_phone, "Skip phone verification")
+            self.safe_click(plaid.get_by_role("button", name="Continue", exact=True), "Plaid Continue")
         self.safe_click(plaid.get_by_role("button", name="Chase"), "Select Chase bank")
-        
+
         with self.np.context.expect_page() as popup:
-            self.safe_click(
-                plaid.get_by_role("button", name="Continue to login"),
-                "Continue to Chase login"
-            )
-        
-        chase = popup.value
-        self.safe_click(chase.get_by_role("button", name="Sign in"), "Chase Sign in")
-        self.safe_click(chase.get_by_role("button", name="Get code"), "Chase Get code (1st)")
-        self.safe_click(chase.get_by_role("button", name="Get code"), "Chase Get code (2nd)")
-        self.safe_click(chase.get_by_text("I have read and accept the"), "Chase Accept terms")
-        self.safe_click(
-            chase.get_by_role("button", name="Connect account information"),
-            "Chase Connect account"
-        )
-        chase.close()
-        logger.info("Chase popup closed")
-        
-        plaid = self.np.locator('iframe[title="Plaid Link"]').content_frame
+            self.safe_click(plaid.get_by_role("button", name="Continue to login"), "Continue to bank login")
+
+        bank = popup.value
+        self.safe_click(bank.get_by_role("button", name="Sign in"), "Bank Sign in")
+        self.safe_click(bank.get_by_role("button", name="Get code"), "Bank Get code")
+        self.safe_click(bank.get_by_role("button", name="Submit"), "Bank Submit code")
+        self.safe_click(bank.locator("label").filter(has_text="Plaid Checking"), "Select Plaid Checking")
+        self.safe_click(bank.get_by_role("button", name="Continue"), "Bank Continue")
+        terms = bank.get_by_text("I have read and accept the")
+        connect = bank.get_by_role("button", name="Connect account information")
+        connect.wait_for()
+        if terms.is_visible():
+            terms.click()
+        self.safe_click(connect, "Connect account information")
+        if not bank.is_closed():
+            bank.wait_for_event("close", timeout=60_000)
+
         self.safe_click(
             plaid.get_by_role("button", name="Finish without saving"),
             "Finish Plaid without saving"
         )
+        self.np.get_by_text("Bank added successfully").wait_for(timeout=60_000)
         logger.info("Bank account linked successfully")

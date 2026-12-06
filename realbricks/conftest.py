@@ -1,6 +1,7 @@
 import os
 import pytest
 import logging
+import requests
 from playwright.sync_api import sync_playwright, Page
 from realbricks.Page.login_flow import login_User
 from realbricks.DB.db_connector import DBConnector
@@ -9,8 +10,8 @@ from realbricks.Utils.utils import _random_email
 from realbricks.test_data.sign_up_data import valid_sign_Up_details, VALID_ENTITY_SIGNUP_DETAIL
 from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B
 from realbricks.Configs.constants import (
-    SIGN_UP_URL, QA_USER, NEW_USER, LOGIN_URL, ADMIN_API_BASE_URL,
-    Insufficient_balance_user, B_T_USER, SPARE_SECONDARY_USER, SELLER_USER,
+    SIGN_UP_URL, API_BASE_URL, QA_USER, NEW_USER, LOGIN_URL, ADMIN_API_BASE_URL,
+    Insufficient_balance_user, B_T_USER, SPARE_SECONDARY_USER, EMPTY_PORTFOLIO_USER, SELLER_USER,
 )
 
 logging.basicConfig(
@@ -18,6 +19,17 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+
+@pytest.fixture(autouse=True)
+def clear_cache_before_signup_smoke(request):
+    """Staging allows about 5 sign-up requests per IP, and the sign-up smoke set sends more. Clear the backend cache
+    (which holds that limit) before each sign-up smoke test. It is shared, so this only runs for sign-up smoke tests."""
+    if request.node.get_closest_marker("smoke") and "sign" in request.module.__name__:
+        try:
+            requests.get(f"{API_BASE_URL}/api/clear-cache", params={"cacheType": "all"}, timeout=30)
+        except requests.RequestException:
+            logger.warning("Could not clear the staging cache before a sign-up smoke test")
 
 
 # ── Browser / context / page ──────────────────────────────────────────────────
@@ -90,6 +102,12 @@ def user_with_insufficient_balance(page) -> Page:
 def secondary_non_mutating_user(page) -> Page:
     """For Secondary Market tests that only check REJECTIONS — never completes a trade."""
     return _login(page, SPARE_SECONDARY_USER)
+
+
+@pytest.fixture(scope="function")
+def empty_portfolio_user(page) -> Page:
+    """Brand-new account: no orders, no assets."""
+    return _login(page, EMPTY_PORTFOLIO_USER)
 
 
 @pytest.fixture(scope="function")

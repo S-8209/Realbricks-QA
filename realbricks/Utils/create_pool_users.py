@@ -124,9 +124,9 @@ def onboard(page, user: dict, kind: str, token: str):
     sign.u, sign.np = user, page
     sign.pin_setup()
     if kind == ENTITY:
+        sign.entity_kyb_upload()
         sign.entity_address()
         sign.entity_kyc()
-        sign.entity_kyb_upload()
     else:
         sign.user_onboarding()
     sign.Investment_range()

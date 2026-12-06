@@ -1,5 +1,6 @@
 import re
 import logging
+import requests
 from typing import Optional
 
 from playwright.sync_api import Page
@@ -9,6 +10,7 @@ from realbricks.Configs.constants import (
     SIGN_UP_URL,
     LOGIN_URL,
     YOPMAIL_URL,
+    API_BASE_URL,
     DEFAULT_PIN,
     TIMEOUT_SHORT,
     TIMEOUT_MEDIUM,
@@ -36,6 +38,8 @@ class SignUp(BasePage):
         self.loc_checkbox_terms = page.get_by_role("checkbox", name="I have read and agree to the")
         self.loc_checkbox_ref   = page.get_by_role("checkbox", name="By checking this box, I")
         self.loc_button_sign_up = page.get_by_role("button",   name="Sign Up")
+        self.loc_referral       = page.locator("#signup-form_referredBy")
+        self.loc_notification   = page.locator(".ant-notification-notice, .ant-message-notice")
         self.loc_fw600          = page.locator("[class='fw-600']")
 
         # Validation messages
@@ -59,10 +63,27 @@ class SignUp(BasePage):
         self.safe_fill(self.loc_password,   self.u["password"],   "password")
         self.loc_checkbox_terms.check()
         logger.info("Checked terms checkbox")
-        self.loc_checkbox_ref.check()
-        logger.info("Checked marketing checkbox")
+        # The SMS consent box stays disabled until the phone number is valid
+        if self.loc_checkbox_ref.is_enabled():
+            self.loc_checkbox_ref.check()
+            logger.info("Checked marketing checkbox")
         logger.info(f"Sign-up form filled: {self.u['email']}")
         return self.u["email"], self.page
+
+    def enter_referral_code(self, code: str, leave_field: bool = True) -> None:
+        """Type a referral code the way a user does (key by key), then move to another field so any on-blur check runs."""
+        self.loc_referral.click()
+        self.loc_referral.fill("")
+        self.loc_referral.press_sequentially(code, delay=50)
+        if leave_field:
+            self.loc_password.click()
+            self.page.wait_for_timeout(1500)
+        logger.info(f"Referral code entered: {code!r}")
+
+    def referral_messages(self) -> list:
+        """Inline messages (error or warning) shown on the Referral Code field."""
+        item = self.page.locator(".ant-form-item").filter(has=self.loc_referral)
+        return [m.strip() for m in item.locator(".ant-form-item-explain").all_inner_texts() if m.strip()]
 
     def submit_sign_up(self, wait_for_confirmation: bool = True) -> None:
         """Click Sign Up button and wait for confirmation."""
@@ -81,16 +102,27 @@ class SignUp(BasePage):
         return v_email
 
     def email_verification(self) -> Page:
-        """Navigate to yopmail, click activation link — opens new tab as self.np."""
-        logger.info("Starting email verification via yopmail")
-        self.page.goto(YOPMAIL_URL)
-        self.safe_fill(self.loc_yopmail_input, self.u["email"], "Yopmail input")
-        self.safe_click(self.loc_yopmail_inbox, "Check Inbox")
-        with self.page.context.expect_page() as new_tab_info:
-            self.loc_ifmail_frame.get_by_text("Activate my account").click()
-        self.np = new_tab_info.value
-        self.np.wait_for_load_state()
-        logger.info("Activation link opened in new tab")
+        """Verify the email through the API instead of the yopmail inbox (which shows a bot check), then log in,
+        which routes a user without a PIN to PIN setup. The page used for sign-up becomes self.np."""
+        logger.info("Verifying email through the API")
+        self.page.goto(LOGIN_URL, wait_until="domcontentloaded")
+        self.page.locator("#email").fill(self.u["email"])
+        self.page.locator("#password").fill(self.u["password"])
+        with self.page.expect_response(lambda r: "/api/v1/login" in r.url and r.request.method == "POST") as info:
+            self.page.get_by_role("button", name="Log in").click()
+        assert info.value.ok, f"Login failed for {self.u['email']}: {info.value.status}"
+        token = info.value.json()["data"]["accessToken"]
+        verify = requests.get(
+            f"{API_BASE_URL}/api/v1/user/verify-email", params={"token": token}, allow_redirects=False, timeout=60
+        )   # plain requests: Playwright's request client hangs on this call with a valid token
+        assert verify.status_code == 302, f"verify-email gave {verify.status_code}: {verify.text[:200]}"
+        self.page.goto(LOGIN_URL, wait_until="domcontentloaded")
+        self.page.locator("#email").fill(self.u["email"])
+        self.page.locator("#password").fill(self.u["password"])
+        self.page.get_by_role("button", name="Log in").click()
+        self.page.wait_for_url(re.compile(r"/sign-up/createpin"), timeout=TIMEOUT_LONG)
+        self.np = self.page
+        logger.info("Email verified, on PIN setup")
         return self.np
 
     def pin_setup(self) -> None:
@@ -137,6 +169,17 @@ class SignUp(BasePage):
     def Investment_range(self) -> None:
         """Complete investment range and Dwolla terms steps on new tab."""
         self.np.locator("[class='ant-radio']").nth(1).check()
+        # Both are required before Continue enables
+        self.select_dropdown_option_on(
+            self.np,
+            trigger_locator=self.np.locator("#annualGrossIncome-select"),
+            option_text=self.u.get("annual_income", "$100,001 - $200,000"),
+        )
+        self.select_dropdown_option_on(
+            self.np,
+            trigger_locator=self.np.locator("#totalNetWorth-select"),
+            option_text=self.u.get("net_worth", "$150,001 - $500,000"),
+        )
         self.select_dropdown_option_on(
             self.np,
             trigger_locator=self.np.locator("#preferredState1"),
@@ -228,32 +271,35 @@ class EntitySignUp(SignUp):
 
     def entity_address(self) -> None:
         """Answer US person question, fill residential address and entity address."""
-        self.np.get_by_role("radio", name="Yes").check()
-        self.click_continue(self.np)
-        logger.info("US person question answered")
+        question = self.np.get_by_role("radio", name="Yes")
+        question.or_(self.np.locator("#address")).first.wait_for()
+        if question.is_visible():
+            question.check()
+            self.click_continue(self.np)
+            logger.info("US person question answered")
 
-        self.np.get_by_role("textbox", name="Residential address").fill(self.u["residential_address"])
-        self.np.get_by_role("textbox", name="City").fill(self.u["city"])
+        self.np.locator("#address").fill(self.u["residential_address"])
+        self.np.locator("#city").fill(self.u["city"])
         self.select_dropdown_option_on(
             self.np,
             trigger_locator=self.np.locator(".ant-select-selector").first,
             option_text=self.u.get("state", "Georgia"),
         )
-        self.np.get_by_role("textbox", name="Zip code").fill(self.u["zip"])
-        self.np.get_by_role("textbox", name="Zip code").press("Tab")
+        self.np.locator("#zipCode").fill(self.u["zip"])
+        self.np.locator("#zipCode").press("Tab")
 
         if self.u.get("same_as_residential", True):
             self.np.get_by_role("checkbox", name="My entity address is the same").check()
             logger.info("Entity address set to same as residential")
         else:
-            self.np.get_by_role("textbox", name="Entity address").fill(self.u["entity_address"])
-            self.np.get_by_role("textbox", name="Entity city").fill(self.u["entity_city"])
+            self.np.locator("#entityAddress").fill(self.u["entity_address"])
+            self.np.locator("#entityCity").fill(self.u["entity_city"])
             self.select_dropdown_option_on(
                 self.np,
                 trigger_locator=self.np.locator(".ant-select-selector").nth(1),
                 option_text=self.u["entity_state"],
             )
-            self.np.get_by_role("textbox", name="Entity zip code").fill(self.u["entity_zip"])
+            self.np.locator("#entityZipCode").fill(self.u["entity_zip"])
             logger.info("Entity address filled")
         self.click_continue(self.np)
         logger.info("Address step completed")
@@ -273,8 +319,11 @@ class EntitySignUp(SignUp):
     def entity_kyb_upload(self) -> None:
         """Select entity document type and upload the business KYB document."""
         doc_type = self.u.get("entity_doc_type", "Articles of Incorporation")
-        self.safe_click(self.np.locator("#entity-doc-type-anchor"), "Entity doc type dropdown")
-        self.safe_click(self.np.get_by_title(doc_type, exact=True).locator("div"), f"Document type: {doc_type}")
+        selector = self.np.locator(".ant-select-selector").first
+        selector.wait_for()
+        if doc_type not in selector.inner_text():
+            self.safe_click(selector, "Entity doc type dropdown")
+            self.safe_click(self.np.get_by_title(doc_type, exact=True), f"Document type: {doc_type}")
         self.np.locator('input[type="file"]').set_input_files(self.u.get("entity_doc_path", UPLOAD_ID))
         self.click_continue(self.np)
         logger.info(f"Entity document uploaded: {doc_type}")
