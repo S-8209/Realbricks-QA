@@ -58,6 +58,24 @@
 | BNK-08 | P2 | Refresh during linking | Refresh the page while Plaid is open. | The user is back on the link-bank page. No half-added bank. |
 | BNK-09 | P3 | Linking works after a failed first attempt | Cancel once, then link a bank. | Second attempt succeeds. Only one bank is added. |
 
+## 3A. KYC outcome decides whether the bank step follows onboarding
+
+When the user is verified automatically (KYC), the link-bank page opens right after onboarding (after the Dwolla terms) and the user can add a bank there. On staging a new account is verified within about a second: `DwollaUserInfo.customerStatus` = `verified`, `User.isKYCVerified` = true, `User.amlStatus` = "Auto Approved". Other `customerStatus` values on staging: `document` (86 accounts), `retry` (22), `suspended` (8), `pending` (1), and empty (169). What the user sees for each of those is **(confirm)**.
+
+| ID | Priority | Title | Steps | Expected result |
+|---|---|---|---|---|
+| KYC-01 | P1 | Verified individual gets the link-bank page straight after onboarding | Sign up as an individual with details that pass KYC. Finish onboarding up to and including the Dwolla terms. | The app opens `/sign-up/linkbank` by itself, with **Connect bank** and **I'll do this later**. The account is verified (`customerStatus` verified, `isKYCVerified` true, `amlStatus` Auto Approved). |
+| KYC-02 | P1 | Verified entity gets the link-bank page straight after onboarding | Same as KYC-01 for an Entity/Trust account. | Same result. |
+| KYC-03 | P1 | The bank is added from that page | From KYC-01, click Connect bank and complete the Plaid sandbox flow. | "Bank added successfully." The bank is listed in Payment Methods, is the only bank and is Primary. |
+| KYC-04 | P1 | Bank and wallet are marked verified | After KYC-03, read the bank list (`GET /api/v1/payment/funding-sources`). | The bank and the wallet have `bankVerificationStatus` "Verified". |
+| KYC-05 | P2 | Skipping the bank step | From KYC-01, click I'll do this later. | The user reaches the marketplace. No bank is added. Buy Now then opens the add-bank dialog (BUY-01). |
+| KYC-06 | P2 | Page is not skippable by URL for a user who is not verified | Open `/sign-up/linkbank` directly as a user whose `customerStatus` is not verified. | The page is not shown, or a clear message is shown **(confirm)**. No bank can be linked. |
+| KYC-07 | P1 | Not verified (`document`, `retry`, `pending`) | Finish onboarding with an account whose KYC needs documents or a retry. | The link-bank page does not open right after onboarding **(confirm what the user sees: waiting message, upload request or home page)**. |
+| KYC-08 | P1 | Suspended | Finish onboarding with an account that KYC suspends. | The user cannot add a bank or buy **(confirm the message)**. |
+| KYC-09 | P1 | Account is verified after the first review | Take a KYC-07 account and verify it (admin step or webhook). Log in again. | The link-bank step becomes available, and the bank can be added **(confirm how the user gets back to it)**. |
+| KYC-10 | P2 | Leaving the link-bank page | In KYC-01 close the tab on the link-bank page, then log in again. | The user is asked to finish setting up the account ("Complete Account Setup") and can add the bank from there **(confirm)**. |
+| KYC-11 | P2 | Refresh on the link-bank page | In KYC-01 reload the page. | The same page opens. No bank is added twice. |
+
 ## 4. Buy Now on a primary offering without a bank
 
 | ID | Priority | Title | Steps | Expected result |
@@ -187,4 +205,6 @@ Still open:
 - API login gives only a temporary token for accounts with a PIN. Use the token from the browser (`localStorage.access_token`) after a normal login.
 - Known server defect: `DELETE /api/v1/payment/{id}` returns 500 "Internal server error." for an ID that does not exist, is not a number, or belongs to another user. The bank is not deleted, but the answer should be a 4xx. `PUT set-primary` with an unknown or another user's ID gives a 4xx.
 - Checks for Primary and delete state can read `isPrimarySource` and `deletedAt` from the same table (read only).
+- KYC-01 to KYC-04 are automated in `test_onboarding_bank.py` (individual and entity). KYC-06 to KYC-09 need accounts that KYC does not verify automatically, which need a test user in each state (`document`, `retry`, `suspended`) or an admin step.
+- KYC state can be read (read only) from `public."DwollaUserInfo"."customerStatus"`, `public."User"."isKYCVerified"` and `"amlStatus"`.
 - Never delete accounts by hand. Delete only banks, through the app.
