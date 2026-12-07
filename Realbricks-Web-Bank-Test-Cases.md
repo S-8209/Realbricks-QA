@@ -157,6 +157,8 @@ Rule (from the app message and the team): a bank cannot be deleted until 60 days
 
 BNK-01, BNK-03, BUY-01, BUY-02, ADD-02, PRI-04, PRI-01, WAIT-01, SEC-02. The entity and individual sign-up smoke tests already link a bank (BNK-01, BNK-02) but do not check the Primary tag (BNK-03).
 
+**Automated smoke tags** (`test_bank_accounts.py`): BUY-02, ADD-02, SEC-01, SEC-02 and WAIT-05. BUY-02 and ADD-02 add the two banks the three API cases need, so they run together as one chain: one new account, two banks, then the API checks.
+
 ## 12. Open questions
 
 Answered by the team: Buy Now without a bank opens the add-bank pop-up. The 60-day rule blocks deleting a bank added less than 60 days ago. A single bank is Primary; with two banks the user picks the Primary with Make primary payment method.

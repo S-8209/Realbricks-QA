@@ -8,7 +8,9 @@ PRI-05) are not here.
 The last section calls the bank API directly (list, delete, make primary) with the same account's token.
 
 Staging allows about 5 sign-ups per IP; the fixture skips on HTTP 429. Set CLEAR_STAGING_CACHE=1 to lift the limit first
-(it clears the shared backend cache). Accounts must never be deleted by hand.
+(it clears the shared backend cache); a run selected with -m smoke does this by itself.
+
+Smoke: BUY-02 and ADD-02 (they add the two banks the API cases need), SEC-01, SEC-02 and WAIT-05. Accounts must never be deleted by hand.
 """
 import os
 import re
@@ -33,9 +35,10 @@ CHASE, BANK_OF_AMERICA = "0000", "1111"      # Plaid sandbox: Plaid Checking end
 
 
 @pytest.fixture(scope="module")
-def bank_user(browser):
+def bank_user(browser, request):
     """A new, onboarded individual account with no bank, on the marketplace page."""
-    if os.getenv("CLEAR_STAGING_CACHE") == "1":
+    # A smoke run sends several sign-ups in a row, so lift the sign-up limit first, as the sign-up smoke tests do
+    if os.getenv("CLEAR_STAGING_CACHE") == "1" or "smoke" in (request.config.getoption("-m") or ""):
         requests.get(f"{API_BASE_URL}/api/clear-cache", params={"cacheType": "all"}, timeout=30)
     context = browser.new_context(viewport={"width": 1280, "height": 1000})
     page = context.new_page()
@@ -97,6 +100,7 @@ def test_buy04_closing_the_dialog_adds_no_bank(bank_user):
     expect(payments.add_new).to_be_visible()
 
 
+@pytest.mark.smoke
 def test_buy02_first_bank_added_from_buy_now_is_primary(bank_user):
     """BUY-02, BNK-03, PRI-03 - A bank added from the Buy Now dialog is saved and is the Primary bank."""
     _buy_now_with_pin(bank_user)
@@ -146,6 +150,7 @@ def test_add03_same_account_cannot_be_added_twice(payments):
 
 # ── Two banks ─────────────────────────────────────────────────────────────────
 
+@pytest.mark.smoke
 def test_add02_second_bank_is_added_and_first_stays_primary(payments):
     """ADD-02 - A second bank is listed and the first one stays Primary."""
     payments.add_bank("Bank of America", "Plaid Saving")
@@ -258,6 +263,7 @@ def _bank(token: str, last_four: str) -> dict:
     return next(b for b in _banks(token) if b["lastFourDigit"] == last_four)
 
 
+@pytest.mark.smoke
 def test_sec01_bank_api_refuses_requests_without_a_token(owner_token):
     """SEC-01 - The bank list, delete, make-primary and add endpoints refuse a request with no token and return no data."""
     bank_id = _bank(owner_token, CHASE)["id"]
@@ -269,6 +275,7 @@ def test_sec01_bank_api_refuses_requests_without_a_token(owner_token):
     assert len(_banks(owner_token)) == 2
 
 
+@pytest.mark.smoke
 def test_sec02_another_user_cannot_see_or_change_these_banks(owner_token, other_user_token):
     """SEC-02, DEL-07 - A second user's list does not include this user's banks, and delete and make-primary on this
     user's bank IDs are refused (any error status) and change nothing."""
@@ -304,6 +311,7 @@ def test_pri02_primary_bank_is_not_deleted_by_a_direct_request(owner_token, reco
     assert still["isPrimarySource"] is True
 
 
+@pytest.mark.smoke
 def test_wait05_server_refuses_to_delete_a_bank_under_60_days_old(owner_token):
     """WAIT-05 - A direct delete of a non-primary bank added today gives 400 with the 60-day message; the bank stays."""
     other = next(b for b in _banks(owner_token) if not b["isPrimarySource"])
