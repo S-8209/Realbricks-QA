@@ -60,7 +60,8 @@ class TestSecondaryTransactionHistory:
                 f"{order}: list shows {list_amount} but the popup works out to {expected_proceeds}"
 
     def test_buy_history_fee_breakdown(self, trading_pair):
-        """Every buy: each order pays the $2.50 platform fee, added on top with the 1% transaction fee."""
+        """Every buy: 1% transaction fee and the platform fee added on top; the $2.50 is charged once per order, so a
+        follow-up fill of the same order shows $0.00 (RDS-1044; the once-per-order check is in test_secondary_fees.py)."""
         history = _secondary_history(trading_pair["buyer"], TRANSACTION_TYPE_SECONDARY_BUY)
         for list_amount, p in _each_row(history):
             share_amount = clean_value(p["total_share_amount"])
@@ -70,7 +71,7 @@ class TestSecondaryTransactionHistory:
 
             assert values_match(transaction_fee, share_amount * TRANSACTION_FEE_RATE), \
                 f"{order}: transaction fee {transaction_fee} is not 1% of {share_amount}"
-            assert platform_fee == PLATFORM_FEE, f"{order}: expected $2.50 platform fee, got {platform_fee}"
+            assert platform_fee in (PLATFORM_FEE, 0), f"{order}: unexpected platform fee {platform_fee}"
             expected_cost = share_amount + transaction_fee + platform_fee
             assert values_match(clean_value(p["total_cost"]), expected_cost), \
                 f"{order}: total cost {p['total_cost']} != {expected_cost}"
