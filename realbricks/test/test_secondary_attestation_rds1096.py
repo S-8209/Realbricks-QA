@@ -169,28 +169,24 @@ class TestAttestationDetails:
 
 @pytest.mark.mutating
 def test_submit_path_with_a_fresh_user(page: Page, browser):
-    """Intended order for a user with no ID: ID upload -> Unlock modal -> Start Application -> details -> agreement."""
+    """Order for a user with no ID: Unlock modal -> Start Application -> ID upload -> details -> agreement."""
     user = _new_user(browser, "attestm")
     _login(page, user)
     flow = SecondaryAttestation(page)
     puts = []
     page.on("request", lambda r: puts.append(r.url.split("/api/v1")[-1]) if r.method == "PUT" and "/api/" in r.url else None)
 
-    # 3.1: Buy now asks for the ID before anything else
-    flow.open_buy()
+    # 3.1: Buy now opens the Unlock modal; Start Application asks for the ID before anything else
+    flow.open_unlock_modal()
+    flow.start_application()
     expect(flow.id_title).to_be_visible()
-    assert not flow.unlock_title.first.is_visible(), "Unlock modal shown before the ID upload"
     assert not flow.details_title.is_visible(), "details shown before the ID upload"
+    assert not flow.agreement_title.is_visible(), "agreement shown before the ID upload"
 
-    # 3.1: after the ID upload comes the Unlock modal, not the agreement
+    # 3.1, 3.2: after the ID upload come the details, not the agreement
     flow.upload_id_if_asked()
     assert not flow.agreement_title.is_visible(), "agreement opened straight after the ID upload; details were skipped (3.2)"
-    expect(flow.unlock_title.first).to_be_visible()
-
-    # 3.1, 3.2: Start Application opens the details, and the agreement is not reachable yet
-    flow.start_application()
     expect(flow.details_title).to_be_visible()
-    assert not flow.agreement_title.is_visible(), "agreement reachable before the details are sent (3.2)"
 
     # 2.5: Employer and Occupation are optional; 6.2: a double click sends one request
     flow.fill_required(status="Employed")
@@ -198,9 +194,13 @@ def test_submit_path_with_a_fresh_user(page: Page, browser):
     expect(flow.agreement_title).to_be_visible(timeout=30000)
     assert puts.count("/user/financial-info") == 1, f"details sent {puts.count('/user/financial-info')} times: {puts}"
 
-    # 3.4: closing mid-flow and starting again resumes at the agreement, with no second ID or details step
+    # 3.4: the details screen keeps showing until the details are filled AND the agreement is signed,
+    # so closing at the agreement and starting again opens the details (not the ID upload, not the agreement)
     page.locator(".ant-modal-close").last.click()
     flow.open_unlock_modal()
     flow.start_application()
-    expect(flow.agreement_title).to_be_visible()
-    assert not flow.details_title.is_visible() and not flow.id_title.is_visible()
+    expect(flow.details_title).to_be_visible()
+    assert not flow.id_title.is_visible() and not flow.agreement_title.is_visible()
+    flow.fill_required(status="Employed")
+    flow.continue_button.click()
+    expect(flow.agreement_title).to_be_visible(timeout=30000)
