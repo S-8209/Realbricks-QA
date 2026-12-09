@@ -283,3 +283,38 @@ def pytest_runtest_makereport(item, call):
                 logger.info(f"Screenshot saved: {screenshot_path}")
             except Exception as e:
                 logger.warning(f"Screenshot failed: {e}")
+
+# Folders under realbricks/test that are not part of the regression suite. They are collected only when named on the
+# command line (pytest realbricks/test/investigations) or when INCLUDE_INVESTIGATIONS=1.
+_NOT_IN_DEFAULT_RUN = ("investigations", "scratch")
+
+
+def pytest_ignore_collect(collection_path, config):
+    if os.environ.get("INCLUDE_INVESTIGATIONS") == "1" or collection_path.name not in _NOT_IN_DEFAULT_RUN:
+        return None
+    if collection_path.parent.name != "test":
+        return None
+    named = [a.replace("\\", "/") for a in config.invocation_params.args]
+    return not any(f"/{collection_path.name}" in a or a.startswith(collection_path.name) for a in named)
+
+
+def pytest_addoption(parser):
+    parser.addoption("--ticket", action="store", default=None, help="run only tests marked with this ticket, e.g. RDS-1096")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Tag every test with area_<folder> from the folder it lives in (realbricks/test/<area>/...); apply --ticket."""
+    wanted = config.getoption("--ticket")
+    if wanted:
+        keep, drop = [], []
+        for item in items:
+            ids = {a for m in item.iter_markers("ticket") for a in m.args}
+            (keep if wanted.upper() in ids else drop).append(item)
+        items[:] = keep
+        config.hook.pytest_deselected(items=drop)
+    for item in items:
+        parts = item.path.parts
+        if "test" in parts[:-1]:
+            area = parts[parts.index("test") + 1]
+            if area != item.path.name:
+                item.add_marker(getattr(pytest.mark, f"area_{area}"))

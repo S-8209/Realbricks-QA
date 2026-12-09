@@ -9,6 +9,8 @@ from realbricks.DB.db_connector import DBConnector
 from realbricks.Page.admin_property_page import AdminPropertyPage
 from realbricks.Utils.secondary_helpers import admin_ui_login
 
+pytestmark = pytest.mark.ticket("RDS-861")
+
 
 @pytest.fixture(scope="module")
 def super_admin_context(browser):

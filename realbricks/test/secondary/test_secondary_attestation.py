@@ -16,8 +16,10 @@ from realbricks.Utils import create_pool_users as pool
 from realbricks.conftest import _login
 from realbricks.test_data.sign_up_data import _BASE_USER
 
+pytestmark = pytest.mark.ticket("RDS-1096")
+
 logger = logging.getLogger(__name__)
-USER_FILE = Path(__file__).parents[1] / "test_data" / "attest_user.json"
+USER_FILE = Path(__file__).parents[2] / "test_data" / "attest_user.json"
 
 
 def _new_user(browser, prefix: str) -> dict:

@@ -19,7 +19,7 @@ from realbricks.Configs.constants import API_BASE_URL, SIGN_UP_URL, SUCCESS_SIGN
 from realbricks.Page.sign_up import SignUp
 from realbricks.Utils.utils import _random_email
 
-pytestmark = pytest.mark.regression
+pytestmark = [pytest.mark.regression, pytest.mark.ticket("RDS-1056")]
 
 USER_CODE = "JS27F6"
 INTERNAL_CODES = ["REALBRICKS50", "BP50", "ORAAT50", "RBTV", "REDFIN50", "EPIC50", "JIM50", "BRICK", "JORDAN50",

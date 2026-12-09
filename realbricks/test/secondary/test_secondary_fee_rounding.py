@@ -14,6 +14,8 @@ from realbricks.Page.secondary_market_flow import S_open_orders
 from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID
 from realbricks.Utils.secondary_helpers import cancel_if_still_open, place_order
 
+pytestmark = pytest.mark.ticket("RDS-1030", "RDS-1044")
+
 logger = logging.getLogger(__name__)
 PLATFORM = D("2.50")
 

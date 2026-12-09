@@ -12,6 +12,8 @@ from realbricks.test_data.secondary_trade_data import (
 )
 from realbricks.Utils.secondary_helpers import approve_in_parallel, cancel_if_still_open
 
+pytestmark = pytest.mark.ticket("RDS-1044")
+
 logger = logging.getLogger(__name__)
 
 BIG_QTY, FILLS = 20, (10, 10)

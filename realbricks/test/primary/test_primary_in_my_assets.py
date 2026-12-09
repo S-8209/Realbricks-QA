@@ -7,7 +7,7 @@ from realbricks.Configs.constants import SPARE_SECONDARY_USER, PORTFOLIO_URL
 from realbricks.Page.login_flow import login_User
 from realbricks.Page.my_assets_page import PortfolioAssets, money
 
-pytestmark = pytest.mark.regression
+pytestmark = [pytest.mark.regression, pytest.mark.ticket("RDS-1014")]
 
 
 def _rows_by_market(assets, market):
