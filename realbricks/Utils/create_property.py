@@ -6,6 +6,7 @@ Cloning avoids hand-building ~50 required fields (images, type, city, state, ame
 """
 import argparse
 import logging
+from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
@@ -55,6 +56,9 @@ def build_payload(template: dict, name: str, total_shares: int, per_share_price:
         amenitiesId=[a["id"] for a in template["amenities"]],
         documents=[],
     )
+    # the API rejects a dividend date in the past, and a cloned template's date ages out
+    if datetime.strptime(payload["dividendDate"], "%m/%d/%Y").date() < date.today():
+        payload["dividendDate"] = (date.today() + timedelta(days=90)).strftime("%m/%d/%Y")
     for key, url in template["images"].items():
         if key in IMAGE_KEYS and url:
             # primaryImage holds a field name ("image1"), not a URL

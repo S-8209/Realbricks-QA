@@ -157,9 +157,10 @@ def request_wallet_transfer(page, amount: str) -> None:
 def kyc_user(admin: AdminAPI, email: str, kind: str) -> None:
     user = admin.find_user(email)
     assert user, f"{email} not found in the admin user list"
+    user_id = user.get("userId", user.get("id"))   # the admin list names the id 'userId'
     if kind == ENTITY:
-        admin.kyb_approve(user["id"])
-    admin.manual_kyc(user["id"])
+        admin.kyb_approve(user_id)
+    admin.manual_kyc(user_id)
 
 
 def approve_wallet_transfer(admin: AdminAPI, email: str) -> None:

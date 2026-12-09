@@ -1,0 +1,13 @@
+{
+  "email": "nu188863@yopmail.com",
+  "password": "Test@123",
+  "pin": "0000",
+  "worked_order": {
+    "property_id": 295,
+    "property": "Green Palace",
+    "shares": 5,
+    "placed": "2026-12-08",
+    "funding": "bank",
+    "success_text": "You have successfully purchased 5 share(s) ($10.00 each) of Green Palace. You may track this investment in your Portfolio."
+  }
+}

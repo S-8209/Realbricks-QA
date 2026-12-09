@@ -72,10 +72,31 @@ class balance_and_transaction(BasePage):
                 stable_rounds = 0
             previous_count = current_count
 
-            self.loc_transaction_items.last.scroll_into_view_if_needed()
+            try:
+                self.loc_transaction_items.last.scroll_into_view_if_needed(timeout=5000)
+            except Exception:
+                # the list re-renders after a filter is applied; the old last row is gone, so look again
+                logger.info("Transaction list re-rendered while scrolling; retrying")
             self.page.wait_for_timeout(500)
 
         logger.info(f"Loaded {self.loc_transaction_items.count()} transaction rows")
+
+    def pending_withdrawal_total(self) -> float:
+        """Sum of the Withdrawal rows under the Pending heading (money still in the wallet but not available)."""
+        self._load_all_transactions()
+        rows = self.page.evaluate("""() => {
+            const out = []; let group = null;
+            document.querySelectorAll('.subhead-3.mb-0, .trans-item').forEach(el => {
+                if (el.classList.contains('trans-item')) out.push({group, text: el.innerText});
+                else group = el.innerText.trim();
+            });
+            return out; }""")
+        total = 0.0
+        for row in rows:
+            if (row["group"] or "").startswith("Pending") and "Withdrawal" in row["text"]:
+                amount = re.search(r"\$([\d,]+\.\d{2})", row["text"])
+                total += float(amount.group(1).replace(",", "")) if amount else 0.0
+        return round(total, 2)
 
     def get_all_transaction_types(self) -> list:
         logger.info("Capturing all transaction types")

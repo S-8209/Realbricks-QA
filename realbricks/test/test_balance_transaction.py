@@ -52,6 +52,7 @@ class TestBalanceTransaction:
 
         return trade_type, price_per_share
 
+    @pytest.mark.smoke
     @pytest.mark.skipif(not is_enabled("wallet_payment"), reason="feature is not enabled")
     def test_navigation(self, logged_in_page: Page):
         """Navigating to Balances & Transactions loads the page with valid, consistent balance data."""
@@ -71,9 +72,13 @@ class TestBalanceTransaction:
         assert shares_investments >= 0, f"Shares & investments value is negative: {shares_investments}"
         assert wallet_balance >= 0, f"Wallet balance is negative: {wallet_balance}"
 
-        expected_total = shares_investments + wallet_balance
+        # Available wallet balance excludes money held for a pending withdrawal, but that money is still in the
+        # wallet, so Total Account Value includes it: Total = Investments + Available + pending withdrawals
+        pending_withdrawals = balance_t.pending_withdrawal_total()
+        expected_total = shares_investments + wallet_balance + pending_withdrawals
         assert values_match(total_account_value, expected_total), \
-            f"Total account value mismatch: got {total_account_value}, expected {expected_total}"
+            f"Total account value mismatch: got {total_account_value}, expected {expected_total} " \
+            f"(investments {shares_investments} + available {wallet_balance} + pending withdrawals {pending_withdrawals})"
 
         logger.info("TC - Balances & Transactions navigation validated successfully")
 
@@ -155,6 +160,7 @@ class TestBalanceTransaction:
 
         logger.info("TC - Share type filter validated successfully")
 
+    @pytest.mark.smoke
     def test_primary_buy_transaction_values_validation(self, user_for_every_transaction):
         """Primary Buy: no transaction_fee field, platform_fee should be $0."""
         logger.info("TC - Validating Primary Buy transaction popup")
@@ -334,10 +340,13 @@ class TestBalanceTransaction:
         order_numbers = balance_t.get_all_order_numbers()
         assert len(order_numbers) == len(set(order_numbers)), "Duplicate order numbers found in list"   
         
-    def test_transaction_list_matches_popup_detail(self, user_for_every_transaction):
+    def test_withdrawal_list_matches_popup_detail(self, user_for_every_transaction):
+        """The withdrawal amount on the list row matches the amount in its detail popup."""
         balance_t = balance_and_transaction(user_for_every_transaction)
         balance_t.navigation()
         balance_t.apply_transaction_type_filter(TRANSACTION_TYPE_WITHDRAWAL)
+        # the list keeps its old rows for a moment after the filter is applied
+        expect(balance_t.loc_transaction_items.first).to_contain_text("Withdrawal", timeout=30_000)
 
         latest = balance_t.get_latest_transaction()
         row_amount = clean_value(latest["amount"])
@@ -345,9 +354,11 @@ class TestBalanceTransaction:
         popup = balance_t.get_withdrawal_transaction_popup_detail()
         popup_amount = clean_value(popup["amount"])
 
-        assert values_match(row_amount, popup_amount), \
+        # the row shows a withdrawal as money out (-$50.00); the popup shows the plain amount ($50.00)
+        assert values_match(abs(row_amount), abs(popup_amount)), \
             f"List shows {row_amount}, popup shows {popup_amount} for the same transaction"
     
+    @pytest.mark.smoke
     def test_transaction_list_matches_popup_detail(self, user_for_every_transaction):
         """The amount shown on the list row should match the total cost shown in its detail popup."""
         logger.info("TC - Validating list row amount matches popup detail")
