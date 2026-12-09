@@ -177,6 +177,14 @@ BNK-01, BNK-03, BUY-01, BUY-02, ADD-02, PRI-04, PRI-01, WAIT-01, SEC-02. The ent
 
 **Automated smoke tags** (`test_bank_accounts.py`): BUY-02, ADD-02, SEC-01, SEC-02 and WAIT-05. BUY-02 and ADD-02 add the two banks the three API cases need, so they run together as one chain: one new account, two banks, then the API checks.
 
+**Automated with backdating** (`test_bank_accounts_backdated.py`, DB write approved for staging test accounts): WAIT-02, WAIT-03, WAIT-04, DEL-02 and PRI-05, plus a new case, DEL-09 (a bank with a pending delete cannot be made Primary). Each test moves `createdAt` on one `DwollaUserFundingSource` row (`DBConnector.backdate_bank`: @yopmail.com accounts only, exactly one row or nothing is written).
+
+**What the backdated run found (2026-12-09):**
+- Day 59 and day 60 (60 days and a few seconds) are blocked with the 60-day message, in the app and by the server. The first day a delete is accepted is day 61 (WAIT-03 boundary answered).
+- At day 61 the app shows a confirmation and accepts the delete, but the bank is **not removed**: it stays in the list and `deletedAt` stays empty. The server records a delete request (`deleteRequestedAt` = today, `isDeleteApproved` = false) that waits for approval. DEL-02 and DEL-04 as written ("removed and `deletedAt` is set", "gone everywhere") therefore do not hold; the tests check the request instead. PRI-05 behaves the same way for the old Primary.
+- A bank with a pending delete request cannot be made Primary: "Your bank has been requested for deletion, cannot set to primary account" (DEL-09).
+- The list shows nothing to tell the user a delete is pending. To confirm with the team: who approves a delete request, and should the bank be marked as pending?
+
 ## 12. Open questions
 
 Answered by the team: Buy Now without a bank opens the add-bank pop-up. The 60-day rule blocks deleting a bank added less than 60 days ago. A single bank is Primary; with two banks the user picks the Primary with Make primary payment method.
@@ -185,7 +193,7 @@ Still open:
 1. Is day 60 inside or outside the wait, and in which time zone?
 2. What do the Primary row and a single bank show when Delete is chosen (message or disabled option)? Which message wins when a bank is both Primary and under 60 days (WAIT-08)?
 3. Is there a confirmation step before a delete?
-4. What is `deleteRequestedAt` / `isDeleteApproved` / `isAddApproved` for? Does a delete go through an approval step? On staging 41 rows have `deleteRequestedAt` set, none have `isDeleteApproved` set.
+4. What is `deleteRequestedAt` / `isDeleteApproved` / `isAddApproved` for? Does a delete go through an approval step? (Yes: see section 11, the backdated run.) On staging 41 rows have `deleteRequestedAt` set, none have `isDeleteApproved` set.
 5. Does Buy Now return to the same offering and amount after a bank is added?
 6. Maximum number of banks, and are savings accounts allowed?
 7. Is a new bank usable at once, or is there a verification delay?
@@ -200,7 +208,7 @@ Still open:
 - A failed first link attempt can be retried on the same account. Use a fresh account only for the empty-state and Buy Now cases.
 - The sign-up rate limit (about 5 per IP on staging) applies to every new account. Cases that need a new account are BNK-01 to BNK-09 and BUY-01 to BUY-04. Reuse one account per module where the order allows.
 - The row menu is the third element after the Primary tag. The text **Delete linked account** is stable. A page object `PaymentMethodsPage` should wrap list rows, the Primary tag, the menu and Add new.
-- Backdating for WAIT-02 to WAIT-04: move `createdAt` on one row of `public."DwollaUserFundingSource"` (for example `UPDATE ... SET "createdAt" = NOW() - INTERVAL '61 days' WHERE "id" = <bank row id> AND "userId" = <user id>`), the same approach as `backdate_purchase` in `DBConnector`. This is a write, so run it only on staging test accounts and only after approval. Without it, WAIT-01 and WAIT-05 can still be automated. Never select `plaidAccessToken`, `fundingSourceId` or `routingNumber` in tests or logs.
+- Backdating for WAIT-02 to WAIT-04: move `createdAt` on one row of `public."DwollaUserFundingSource"` (for example `UPDATE ... SET "createdAt" = NOW() - INTERVAL '61 days' WHERE "id" = <bank row id> AND "userId" = <user id>`), the same approach as `backdate_purchase` in `DBConnector`. This is a write: staging test accounts only, and it was approved for this on 2026-12-09. Without it, WAIT-01 and WAIT-05 can still be automated. Never select `plaidAccessToken`, `fundingSourceId` or `routingNumber` in tests or logs.
 - Bank API (staging, `Authorization: Bearer <access_token>`): list `GET /api/v1/payment/funding-sources` (banks in `data.banks`: `id`, `lastFourDigit`, `isPrimarySource`, `brandName`); delete `DELETE /api/v1/payment/{id}`; make primary `PUT /api/v1/payment/set-primary/{id}` ("Source is set to Primary"); add `POST /api/v1/user/bank-funding-source` after Plaid. A delete of a bank under 60 days old gives 400 with "A bank can only be removed after 60 days from the date it was added." The page does not send a delete request for the Primary bank, so that rule is enforced in the page; a direct request for it is refused by the server (the 60-day rule also applies while both banks are young).
 - API login gives only a temporary token for accounts with a PIN. Use the token from the browser (`localStorage.access_token`) after a normal login.
 - Known server defect: `DELETE /api/v1/payment/{id}` returns 500 "Internal server error." for an ID that does not exist, is not a number, or belongs to another user. The bank is not deleted, but the answer should be a 4xx. `PUT set-primary` with an unknown or another user's ID gives a 4xx.

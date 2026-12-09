@@ -71,6 +71,36 @@ class DBConnector:
         logger.info(f"Backdated {moved} secondary purchase(s) for userId={user_id} by {days_back} days")
         return moved
 
+    # ── Bank accounts (DwollaUserFundingSource) ──
+    def bank_rows(self, email: str, last_four: str) -> list:
+        """Every row for this user's bank, newest first, including deleted ones (deletedAt is set on those)."""
+        return self.fetch_all(
+            '''SELECT f."id", f."createdAt", f."deletedAt", f."isPrimarySource", f."deleteRequestedAt", f."isDeleteApproved"
+               FROM public."DwollaUserFundingSource" f JOIN public."User" u ON u."id" = f."userId"
+               WHERE u."email" = %s AND f."lastFourDigit" = %s ORDER BY f."id" DESC;''',
+            (email, last_four))
+
+    def backdate_bank(self, email: str, last_four: str, interval: str) -> int:
+        """Move the createdAt of the user's current (not deleted) bank back by `interval` (e.g. '59 days'), to test the
+        60-day delete rule. Staging test accounts only: the address must be a @yopmail.com one, and exactly one row
+        must match, otherwise nothing is written. Returns the row id."""
+        if not email.endswith("@yopmail.com"):
+            raise ValueError(f"refusing to backdate a bank for {email}: not a @yopmail.com test account")
+        with self.conn.cursor() as cursor:
+            cursor.execute(
+                '''UPDATE public."DwollaUserFundingSource" f SET "createdAt" = NOW() - %s::interval
+                   FROM public."User" u
+                   WHERE u."id" = f."userId" AND u."email" = %s AND f."lastFourDigit" = %s AND f."deletedAt" IS NULL
+                   RETURNING f."id";''',
+                (interval, email, last_four))
+            rows = cursor.fetchall()
+            if len(rows) != 1:
+                self.conn.rollback()
+                raise AssertionError(f"expected one live bank ending {last_four} for {email}, found {len(rows)}; nothing changed")
+            self.conn.commit()
+        logger.info(f"Backdated bank id={rows[0][0] if not isinstance(rows[0], dict) else rows[0]['id']} for {email} by {interval}")
+        return rows[0]["id"] if isinstance(rows[0], dict) else rows[0][0]
+
     def now(self):
         """DB server time — use as a 'since' marker so app and test clocks can't drift apart."""
         return self.fetch_one("SELECT NOW() AS now;")["now"]

@@ -2,15 +2,17 @@ import os
 import pytest
 import logging
 import requests
-from playwright.sync_api import sync_playwright, Page
+from playwright.sync_api import sync_playwright, Page, expect
+from realbricks.Page.bank_page import PaymentMethodsPage
 from realbricks.Page.login_flow import login_User
+from realbricks.Page.sign_up import SignUp
 from realbricks.DB.db_connector import DBConnector
 from realbricks.API.admin_api import AdminAPI
 from realbricks.Utils.utils import _random_email
 from realbricks.test_data.sign_up_data import valid_sign_Up_details, VALID_ENTITY_SIGNUP_DETAIL
 from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B
 from realbricks.Configs.constants import (
-    SIGN_UP_URL, API_BASE_URL, QA_USER, NEW_USER, LOGIN_URL, ADMIN_API_BASE_URL,
+    INITIAL_MARKETPLACE_URL, SIGN_UP_URL, TIMEOUT_LONG, API_BASE_URL, QA_USER, NEW_USER, LOGIN_URL, ADMIN_API_BASE_URL,
     Insufficient_balance_user, B_T_USER, SPARE_SECONDARY_USER, EMPTY_PORTFOLIO_USER, SELLER_USER,
 )
 
@@ -141,6 +143,51 @@ def trading_pair(browser):
     yield pages
     for ctx in contexts:
         ctx.close()
+
+
+def _new_bank_user(browser, request):
+    """A new, onboarded individual account with no bank, on the marketplace page. `.test_email` holds its address."""
+    # A smoke run sends several sign-ups in a row, so lift the sign-up limit first, as the sign-up smoke tests do
+    if os.getenv("CLEAR_STAGING_CACHE") == "1" or "smoke" in (request.config.getoption("-m") or ""):
+        requests.get(f"{API_BASE_URL}/api/clear-cache", params={"cacheType": "all"}, timeout=30)
+    context = browser.new_context(viewport={"width": 1280, "height": 1000})
+    page = context.new_page()
+    page.set_default_timeout(60_000)
+    user = {**valid_sign_Up_details, "email": _random_email("bk")}
+    page.goto(SIGN_UP_URL, wait_until="domcontentloaded", timeout=120_000)
+    sign = SignUp(page, user)
+    sign.sign_up()
+    with page.expect_response(lambda r: "/auth/signup" in r.url and r.request.method == "POST") as info:
+        sign.loc_button_sign_up.click()
+    if info.value.status == 429:
+        context.close()
+        pytest.skip("staging sign-up rate limit (HTTP 429) is active; rerun later")
+    assert info.value.status == 201, f"sign-up gave {info.value.status}"
+    sign.email_verification()
+    sign.pin_setup()
+    sign.user_onboarding()
+    sign.Investment_range()
+    sign.skip_add_bank()
+    expect(sign.np).to_have_url(INITIAL_MARKETPLACE_URL, timeout=TIMEOUT_LONG)
+    sign.np.test_email = user["email"]   # the DB-backed bank tests find the account by it
+    yield sign.np
+    context.close()
+
+
+@pytest.fixture(scope="module")
+def bank_user(browser, request):
+    yield from _new_bank_user(browser, request)
+
+
+@pytest.fixture(scope="module")
+def second_bank_user(browser, request):
+    """Another new account like bank_user, for the module that needs a second one (its cases consume banks)."""
+    yield from _new_bank_user(browser, request)
+
+
+@pytest.fixture
+def payments(bank_user) -> PaymentMethodsPage:
+    return PaymentMethodsPage(bank_user).open()
 
 
 @pytest.fixture(scope="function")
