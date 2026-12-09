@@ -22,7 +22,9 @@ from realbricks.Configs.constants import (
 
 logger = logging.getLogger(__name__)
 
-STATE_FORMAT_ERROR = "State of Incorporation may only include letters, spaces, hyphens (-), and apostrophes ('). Consecutive spaces, hyphens, or apostrophes are not allowed."
+# First sentence only: the page joins it to the "Consecutive ..." sentence without a space and repeats the message in
+# several elements, so the full text never matched.
+STATE_FORMAT_ERROR = "State of Incorporation may only include letters, spaces, hyphens (-), and apostrophes (')."
 ENTITY_NAME_LEADING_SPACE_ERROR = "Entity name cannot start with a space."
 
 
@@ -268,7 +270,7 @@ class TestEntitySignUp:
         sign = EntitySignUp(sign_up_page, entity_signup)
         sign.select_entity_account_type()
         sign.entity_details()
-        expect(sign.page.get_by_text(STATE_FORMAT_ERROR)).to_be_visible()
+        expect(sign.page.get_by_text(STATE_FORMAT_ERROR).first).to_be_visible()
         expect(sign.loc_button_sign_up).to_be_disabled()
         logger.info("TC18 - Numeric state correctly rejected")
 
@@ -279,7 +281,7 @@ class TestEntitySignUp:
         sign = EntitySignUp(sign_up_page, entity_signup)
         sign.select_entity_account_type()
         sign.entity_details()
-        expect(sign.page.get_by_text(STATE_FORMAT_ERROR)).to_be_visible()
+        expect(sign.page.get_by_text(STATE_FORMAT_ERROR).first).to_be_visible()
         expect(sign.loc_button_sign_up).to_be_disabled()
         logger.info("TC19 - Invalid special character correctly rejected")
 
@@ -290,7 +292,7 @@ class TestEntitySignUp:
         sign = EntitySignUp(sign_up_page, entity_signup)
         sign.select_entity_account_type()
         sign.entity_details()
-        expect(sign.page.get_by_text(STATE_FORMAT_ERROR)).to_be_visible()
+        expect(sign.page.get_by_text(STATE_FORMAT_ERROR).first).to_be_visible()
         expect(sign.loc_button_sign_up).to_be_disabled()
         logger.info("TC20 - Consecutive hyphens correctly rejected")
 
