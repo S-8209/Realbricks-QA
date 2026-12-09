@@ -28,7 +28,7 @@ from playwright.sync_api import expect
 from realbricks.Configs.constants import API_BASE_URL
 from realbricks.Page.bank_page import PaymentMethodsPage
 from realbricks.Utils.onboarding_helpers import add_bank_from_link_bank_page, on_link_bank_page, sign_up_individual
-from realbricks.test.test_primary_new_user import (FEE, SMOKE_PROPERTY_ID, balances_page, expected, modal, money,
+from realbricks.test.primary.test_primary_buy_new_user import (FEE, SMOKE_PROPERTY_ID, balances_page, expected, modal, money,
                                                    my_assets_rows, open_buy, portfolio_card,
                                                    portfolio_open_orders, prop, set_shares, transaction_rows)
 from realbricks.test_data.sign_up_data import valid_sign_Up_details

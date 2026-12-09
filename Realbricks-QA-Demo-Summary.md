@@ -62,7 +62,7 @@ Supporting material: test-case documents for Documents page, Bank (about 74 case
 ## 6. Suggested 10-minute demo flow
 
 1. **Show the map (1 min):** the test-case documents, then the 528 / 81 numbers.
-2. **Run a smoke set live (2 to 4 min):** `HEADLESS=true pytest -m smoke realbricks/test/test_bank_accounts.py` (5 tests, about 2 min), or show a recorded run if staging is slow.
+2. **Run a smoke set live (2 to 4 min):** `HEADLESS=true pytest -m smoke realbricks/test/bank/test_bank_accounts.py` (5 tests, about 2 min), or show a recorded run if staging is slow.
 3. **Show one end-to-end flow (3 min):** entity sign-up through to the bank linked, or the KYC test that lands on the link-bank page.
 4. **Show a failing test that is a real bug (2 min):** E-15 or the bank delete 500. This is the point of the work.
 5. **Close with pending and asks (1 min):** section 3.
