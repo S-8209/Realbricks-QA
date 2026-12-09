@@ -1,24 +1,111 @@
-"""RDS-1030 / RDS-1044 datasets run as fresh staging trades, then checked against the stored Transfer rows.
+"""Secondary market fees: the $2.50 platform fee and the 1% transaction fee, checked against stored Transfer rows.
 
+Platform fee (RDS-1044): charged once per order per side. A big order (20 shares) filled by two small orders (10 and 10)
+carries the $2.50 on exactly one fill, whatever order the fills are approved in.
+
+Rounding datasets (RDS-1030 / RDS-1044), run as fresh staging trades:
 Fee = price x shares x 0.01 rounded ROUND_HALF_DOWN (an exact half cent rounds down, anything above rounds up).
 Buyer credit = value + fee + buyer platform fee; seller debit = value - fee - seller platform fee.
-$2.50 platform fee is charged once per order per side.
 Dataset 2 (7.50 x 1 = $7.50) cannot be placed: the form enforces a $10 minimum transaction amount.
 """
 import logging
-from decimal import Decimal as D
+from decimal import Decimal, Decimal as D, ROUND_FLOOR, ROUND_CEILING
 import pytest
 from realbricks.conftest import _login
 from realbricks.Configs.constants import SPARE_SECONDARY_USER
-from realbricks.Page.secondary_market_flow import S_open_orders
-from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID
-from realbricks.Utils.secondary_helpers import cancel_if_still_open, place_order
-
-pytestmark = pytest.mark.ticket("RDS-1030", "RDS-1044")
+from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
+from realbricks.test_data.secondary_trade_data import (
+    TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID, TRADE_PRICE,
+)
+from realbricks.Utils.secondary_helpers import approve_in_parallel, cancel_if_still_open, place_order
 
 logger = logging.getLogger(__name__)
 PLATFORM = D("2.50")
+BIG_QTY, FILLS = 20, (10, 10)
 
+
+# ── RDS-1044: platform fee once per order per side ─────────────────────────────────────────────────────────────
+
+@pytest.mark.ticket("RDS-1044")
+@pytest.mark.smoke
+@pytest.mark.mutating
+@pytest.mark.parametrize("approval", ["parallel", "simultaneous", "reversed", "normal"])
+@pytest.mark.parametrize("big_side", ["seller", "buyer"])
+def test_platform_fee_charged_once_on_big_order(
+    big_side, approval, admin_api, aged_trading_pair, trading_pair, db_client
+):
+    price = f"{TRADE_PRICE:.2f}"
+    traders = {
+        TRADER_A["user_id"]: trading_pair["seller"],
+        TRADER_B["user_id"]: trading_pair["buyer"],
+    }
+    # Earlier trades move shares around, so whoever holds BIG_QTY is the seller of the 40 (or the seller of 5 + 35)
+    holder = next((u for u in traders if db_client.get_holding_shares(u, SM_PROPERTY_ID) >= BIG_QTY), None)
+    if holder is None:
+        pytest.skip(f"Neither trader holds {BIG_QTY} shares of {SM_PROPERTY_NAME}")
+    other = next(u for u in traders if u != holder)
+    seller_id, buyer_id = (holder, other)
+    big_id, small_id = (seller_id, buyer_id) if big_side == "seller" else (buyer_id, seller_id)
+    big_page, small_page = traders[big_id], traders[small_id]
+    big_type = "Sold" if big_side == "seller" else "Bought"
+    big_orders = S_open_orders(big_page, SM_PROPERTY_NAME)
+    logger.info(f"Scenario big={big_side} approval={approval} | seller={seller_id} buyer={buyer_id}")
+
+    def place(page, side, qty):
+        if side == "sell":
+            S_sell_flow(page, SM_PROPERTY_NAME).create_sell_order("custom", "custom", str(qty), price)
+        else:
+            S_portfolio_buy_flow(page, SM_PROPERTY_NAME).create_buy_order("custom", "custom", str(qty), price)
+        S_open_orders(page, SM_PROPERTY_NAME).dismiss_result_modal()
+
+    big_order_side = "sell" if big_side == "seller" else "buy"
+    small_order_side = "buy" if big_side == "seller" else "sell"
+    matches = []
+    try:
+        place(big_page, big_order_side, BIG_QTY)  # rests on the book first
+        for qty in FILLS:
+            started = db_client.now()
+            place(small_page, small_order_side, qty)
+            match = db_client.wait_for_matched_trade(buyer_id, seller_id, SM_PROPERTY_ID, since=started)
+            assert match, f"Fill of {qty} did not match the big order"
+            assert int(match["numberOfShares"]) == qty
+            matches.append(match)
+            logger.info(f"Matched {qty}: id={match['id']} matchId={match['matchId']}")
+
+        order = list(reversed(matches)) if approval == "reversed" else matches
+        if approval == "parallel":
+            approve_in_parallel(admin_api, [m["id"] for m in matches])
+        elif approval == "simultaneous":
+            # One bulk approval carrying both matches, as selecting both rows in the admin panel does
+            admin_api.approve_secondary_trades([m["id"] for m in matches])
+        else:
+            for match in order:
+                admin_api.approve_secondary_trades([match["id"]])
+        for match in order:
+            assert db_client.wait_for_secondary_trade(match["matchId"]), f"Match {match['id']} did not settle"
+
+        rows = []
+        for match in matches:
+            t = db_client.wait_for_transfer(match["matchId"], big_id, big_type)
+            assert t, f"No {big_type} Transfer for match {match['id']}"
+            m = db_client.fetch_one('SELECT "createdAt", "approvedAt" FROM public."MatchedTradeApproval" WHERE id=%s', (match["id"],))
+            rows.append(dict(shares=int(match["numberOfShares"]), match_id=match["id"], transfer_id=t["id"],
+                             matched_at=m["createdAt"], approved_at=m["approvedAt"], platform_fee=t["platformFees"],
+                             amount=t["amount"]))
+        print(f"\nRESULT big={big_side} approval={approval} (approved in order: {[m['id'] for m in order]})")
+        for r in rows:
+            print("FILL", r)
+        charged = [r for r in rows if r["platform_fee"] == PLATFORM]
+        assert len(charged) == 1, (
+            f"Platform fee charged on {len(charged)} of {len(rows)} fills of the big {big_side} order: "
+            f"{[(r['transfer_id'], str(r['platform_fee'])) for r in rows]}"
+        )
+        assert all(r["platform_fee"] in (Decimal("0"), PLATFORM) for r in rows)
+    finally:
+        cancel_if_still_open(big_orders, "Sell" if big_side == "seller" else "Buy", price)
+
+
+# ── RDS-1030 / RDS-1044: fee rounding datasets ─────────────────────────────────────────────────────────────────
 
 def _match(db, buyer_id, seller_id, qty):
     started = db.now()
@@ -49,6 +136,7 @@ SINGLE = {  # name -> (shares, price, expected fee, expected buyer credit, expec
 }
 
 
+@pytest.mark.ticket("RDS-1030", "RDS-1044")
 @pytest.mark.mutating
 @pytest.mark.parametrize("name", list(SINGLE))
 def test_single_fill_rounding(name, admin_api, aged_trading_pair, trading_pair, db_client):
@@ -74,6 +162,7 @@ def test_single_fill_rounding(name, admin_api, aged_trading_pair, trading_pair, 
     assert not bad, f"{name} (buyer txn {r['buyer_txn']}, seller txn {r['seller_txn']}): " + "; ".join(bad)
 
 
+@pytest.mark.ticket("RDS-1030", "RDS-1044")
 @pytest.mark.mutating
 def test_dataset4_race_and_rounding(admin_api, aged_trading_pair, trading_pair, browser, db_client):
     """Seller sells 40 @ 8.50. Buyer B buys 5, buyer C (A) buys 35. The 35-share fill is approved first."""
@@ -117,9 +206,7 @@ def test_dataset4_race_and_rounding(admin_api, aged_trading_pair, trading_pair, 
     assert not bad, f"Dataset 4 (txns 5-share buyer {r5['buyer_txn']}/seller {r5['seller_txn']}, 35-share buyer {r35['buyer_txn']}/seller {r35['seller_txn']}): " + "; ".join(bad)
 
 
-# ── Values that failed before the rounding fix ──────────────────────────────────────────────────────────────────
-from decimal import ROUND_FLOOR, ROUND_CEILING  # noqa: E402
-
+# Values that failed before the rounding fix
 PRE_FIX_FAILURES = {  # case -> (shares, price, where it failed, stored before the fix)
     "C1_staging_12330": ("5", "10.10", "staging 12330", "credit 53.51 / debit 49.99"),
     "C2_staging_12332_prod_34381": ("25", "4.90", "staging 12332, prod 34381 + 34309", "credit 126.23 / debit 118.77"),
@@ -137,6 +224,7 @@ def fee_third_digit_5_or_less_rounds_down(unrounded: D) -> D:
     return unrounded.quantize(cent, rounding=ROUND_FLOOR if third <= 5 else ROUND_CEILING)
 
 
+@pytest.mark.ticket("RDS-1030", "RDS-1044")
 @pytest.mark.smoke
 @pytest.mark.mutating
 @pytest.mark.parametrize("case", list(PRE_FIX_FAILURES))
