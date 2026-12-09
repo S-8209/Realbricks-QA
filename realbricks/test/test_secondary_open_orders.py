@@ -2,27 +2,17 @@ import logging
 import random
 import re
 import pytest
-from playwright.sync_api import Page, expect, TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import Page, expect
 from realbricks.Configs.constants import TIMEOUT_MEDIUM, TIMEOUT_LONG, PORTFOLIO_URL
 from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
 from realbricks.test_data.secondary_trade_data import SM_PROPERTY_NAME
+from realbricks.Utils.secondary_helpers import cancel_if_still_open
 
 logger = logging.getLogger(__name__)
 
 PLATFORM_FEE = 2.50
 
 
-def _cancel_if_still_open(orders: S_open_orders, side: str, price: str) -> None:
-    """Teardown: a failed test must not leave its order resting on shared staging (at its original or edited price)."""
-    orders.cleanup_prices.add((side, price))
-    for order_side, order_price in sorted(orders.cleanup_prices):
-        orders.page.goto(PORTFOLIO_URL)
-        try:
-            # The table renders after the page settles, so a bare count() can read 0 for an order that is there
-            orders.order_rows(order_side, order_price).first.wait_for(timeout=TIMEOUT_MEDIUM)
-        except PlaywrightTimeoutError:
-            continue  # not on the book: the test already cancelled it
-        orders.cancel_order(order_side, order_price)
 
 
 @pytest.fixture
@@ -36,7 +26,7 @@ def resting_sell_order(secondary_seller_user: Page):
     orders = S_open_orders(secondary_seller_user, SM_PROPERTY_NAME)
     expect(orders.order_rows("Sell", price).first).to_be_visible(timeout=TIMEOUT_MEDIUM)
     yield orders, price
-    _cancel_if_still_open(orders, "Sell", price)
+    cancel_if_still_open(orders, "Sell", price)
 
 
 @pytest.fixture
@@ -51,7 +41,7 @@ def resting_buy_order(trading_pair):
     orders = S_open_orders(page, SM_PROPERTY_NAME)
     expect(orders.order_rows("Buy", price).first).to_be_visible(timeout=TIMEOUT_MEDIUM)
     yield orders, price
-    _cancel_if_still_open(orders, "Buy", price)
+    cancel_if_still_open(orders, "Buy", price)
 
 
 @pytest.mark.mutating

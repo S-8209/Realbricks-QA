@@ -50,7 +50,7 @@ try:
         try:
             driver.find_element(*loc).click()
             break
-        except Exception as e:
+        except Exception:
             print("login tap failed:", loc[1])
     snap("login")
     from realbricks.Configs.constants import QA_USER
@@ -98,7 +98,7 @@ try:
             try:
                 driver.find_element(AppiumBy.ANDROID_UIAUTOMATOR, f'new UiSelector().text("{tab}")').click()
                 snap("tab_" + tab.replace(" ", "_"))
-            except Exception as e:
+            except Exception:
                 print("tab failed", tab)
         try:
             driver.find_element(AppiumBy.ACCESSIBILITY_ID, "More").click()

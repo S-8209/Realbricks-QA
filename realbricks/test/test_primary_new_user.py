@@ -15,200 +15,19 @@ wallet top-up), forced failures (NU-PAY-06, NU-HOLD-04), refunds and closed prop
 notifications (NU-PAY-08), dividends and a second lot (NU-PORT-08 to 11), statements (NU-STMT-*), session timeout,
 concurrency and email reuse (NU-NEG-07 to 09).
 """
-import json
 import math
 import re
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
-import requests
 from playwright.sync_api import Page, expect
 
-from realbricks.Configs.constants import API_BASE_URL, BASE_URL, SIGN_UP_URL
+from realbricks.Configs.constants import BASE_URL
 from realbricks.Page.initial_buy_flow import BuyFlow
-
-USER_FILE = Path(__file__).parents[1] / "test_data" / "primary_nu_user.json"
-PROPERTY_ID = int(__import__("os").getenv("PRIMARY_NU_PROPERTY_ID", "295"))
-# The release smoke buy uses another property, so its pending orders do not mix with the worked example
-SMOKE_PROPERTY_ID = int(__import__("os").getenv("PRIMARY_SMOKE_PROPERTY_ID", "302"))
-FEE = Decimal("2.50")
-CAP = Decimal("0.098")
-WORKED_SHARES = 5
-TX_LIMIT = Decimal("10000")
+from realbricks.Utils.primary_helpers import (
+    CAP, FEE, PROPERTY_ID, SMOKE_PROPERTY_ID, TX_LIMIT, WORKED_SHARES, balances_page, cap_shares, expected, goto, load_user, login, modal, money, my_assets_rows, open_buy, order_form, portfolio_card, portfolio_open_orders, primary_properties, prop, save_user, set_shares, transaction_rows)
 
 pytestmark = [pytest.mark.regression]
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
-def money(text: str) -> Decimal:
-    m = re.search(r"-?\s*\$\s*([\d,]+(?:\.\d+)?)", text or "")
-    assert m, f"no amount in {text!r}"
-    value = Decimal(m.group(1).replace(",", ""))
-    return -value if text.strip().startswith("-") else value
-
-
-def primary_properties() -> list:
-    r = requests.get(f"{API_BASE_URL}/api/v1/properties/primary", params={"page": 1, "perPage": 200}, timeout=60)
-    r.raise_for_status()
-    found = []
-
-    def walk(o):
-        if isinstance(o, dict):
-            if "sharesRemaining" in o:
-                found.append(o)
-            for v in o.values():
-                walk(v)
-        elif isinstance(o, list):
-            for v in o:
-                walk(v)
-    walk(r.json())
-    return found
-
-
-def prop(property_id: int = PROPERTY_ID) -> dict:
-    p = next((x for x in primary_properties() if x["id"] == property_id), None)
-    assert p, f"property {property_id} is not in the primary list"
-    return {"id": p["id"], "name": p["name"], "total": int(p["totalShares"]), "remaining": int(p["sharesRemaining"]),
-            "price": Decimal(p["perSharePrice"]).quantize(Decimal("0.01"))}
-
-
-def cap_shares(p: dict) -> int:
-    return math.floor(CAP * p["total"])
-
-
-def load_user() -> dict:
-    return json.loads(USER_FILE.read_text()) if USER_FILE.exists() else {}
-
-
-def save_user(data: dict) -> None:
-    USER_FILE.write_text(json.dumps(data, indent=2) + "\n")
-
-
-def login(page: Page, user: dict) -> Page:
-    page.set_default_timeout(60_000)
-    page.goto(f"{BASE_URL}/login", wait_until="domcontentloaded", timeout=120_000)
-    page.locator("#email").fill(user["email"])
-    page.locator("#password").fill(user["password"])
-    page.get_by_role("button", name="Log in").click()
-    for i, ch in enumerate(user["pin"]):
-        page.get_by_role("textbox", name=f"SingleInput-{i}").fill(ch)
-    page.wait_for_url(lambda url: "/login" not in url, timeout=120_000)
-    page.wait_for_timeout(3000)
-    page.nu_user = user
-    return page
-
-
-def goto(page: Page, url: str) -> None:
-    """Open a page; log in again if the session was ended (staging allows one session per user, and other
-    fixtures log the same user in elsewhere)."""
-    page.goto(url, wait_until="domcontentloaded", timeout=120_000)
-    page.wait_for_timeout(2000)
-    if "/login" in page.url and getattr(page, "nu_user", None):
-        login(page, page.nu_user)
-        page.goto(url, wait_until="domcontentloaded", timeout=120_000)
-
-
-def modal(page: Page):
-    return page.locator(".ant-modal-wrap:visible").last
-
-
-def open_buy(page: Page, user: dict, property_id: int = PROPERTY_ID) -> BuyFlow:
-    """Property page > Buy > PIN > (income pop-up if asked) > Create buy order."""
-    goto(page, f"{BASE_URL}/property/initial/{property_id}")
-    buy = BuyFlow(page)
-    page.get_by_role("button", name="Buy", exact=True).click()
-    buy.fill_pin(page, user["pin"])
-    page.locator("[class='buy-content']").or_(
-        page.locator(".ant-modal-wrap:visible").filter(has_text=BuyFlow.FINANCIAL_POPUP_TITLE)).first.wait_for()
-    buy.complete_financial_info_if_asked()
-    page.locator("[class='buy-content']").wait_for()
-    return buy
-
-
-def set_shares(page: Page, shares) -> dict:
-    page.locator("#share").fill(str(shares))
-    page.wait_for_timeout(800)
-    return order_form(page)
-
-
-def order_form(page: Page) -> dict:
-    text = modal(page).inner_text()
-
-    def after(label):
-        m = re.search(re.escape(label) + r"\s*\n?\s*([^\n]+)", text)
-        return m.group(1).strip() if m else None
-    tag = lambda name: re.search(name + r"[^:]*:\s*(\d+)", text)
-    return {
-        "text": text,
-        "investment": after("Total Investment (USD)"), "fee": after("Platform Fee"),
-        "total": after("Total Purchase (USD)"), "equity": after("Equity"),
-        "suggested": int(tag("Suggested").group(1)), "popular": int(tag("Popular").group(1)),
-        "max": int(tag(r"Max").group(1)),
-        "preview_enabled": page.get_by_role("button", name="Preview order").is_enabled(),
-    }
-
-
-def expected(shares: int, price: Decimal) -> dict:
-    inv = price * shares
-    return {"investment": inv, "total": inv + FEE}
-
-
-def portfolio_open_orders(page: Page) -> list:
-    goto(page, f"{BASE_URL}/portfolio")
-    expect(page.get_by_text("Total Account Value").first).to_be_visible(timeout=90_000)
-    page.wait_for_timeout(4000)
-    table = page.locator(".ant-table").filter(has=page.locator("th", has_text="Order price"))
-    if not table.count():
-        return []
-    heads = [h.inner_text().strip() for h in table.locator("thead th").all()]
-    rows = []
-    for row in table.locator("tbody tr.ant-table-row").all():
-        cells = [c.inner_text().strip() for c in row.locator("td").all()]
-        rows.append({**dict(zip(heads, cells)), "_row": row})
-    return rows
-
-
-def my_assets_rows(page: Page) -> list:
-    """Call after portfolio_open_orders() has loaded the page."""
-    table = page.locator(".ant-table").filter(has=page.locator("th", has_text="Market Type"))
-    if not table.count():
-        return []
-    heads = [h.inner_text().strip() for h in table.locator("thead th").all()]
-    return [{**dict(zip(heads, [c.inner_text().strip() for c in r.locator("td").all()])), "_row": r}
-            for r in table.locator("tbody tr.ant-table-row").all()]
-
-
-def portfolio_card(page: Page, label: str) -> Decimal:
-    """The first amount after the card's label, e.g. 'Available Wallet Balance' -> $0.00."""
-    text = page.locator("body").inner_text()
-    m = re.search(re.escape(label) + r"\s*\n\s*(-?\s*\$\s?[\d,]+\.\d{2})", text)
-    assert m, f"no amount under {label!r}"
-    return money(m.group(1))
-
-
-def balances_page(page: Page) -> None:
-    goto(page, f"{BASE_URL}/portfolio")
-    page.get_by_text(re.compile(r"Hi, \w")).first.click()
-    page.get_by_text("Balances & Transactions").first.click()
-    expect(page.locator(".subhead-1.card__content__number").first).to_be_visible(timeout=90_000)
-    try:   # "No transactions found" can show for a moment before the list arrives
-        page.locator(".trans-item").first.wait_for(timeout=30_000)
-    except Exception:
-        pass
-    page.wait_for_timeout(1500)
-
-
-def transaction_rows(page: Page) -> list:
-    """Each row with the status heading it sits under (Pending / Cleared ...)."""
-    return page.evaluate("""() => {
-        const out = []; let group = null;
-        document.querySelectorAll('.subhead-3.mb-0, .trans-item').forEach(el => {
-            if (el.classList.contains('trans-item')) out.push({group, text: el.innerText});
-            else group = el.innerText.trim();
-        });
-        return out; }""")
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -219,26 +38,18 @@ def nu_user(browser) -> dict:
     data = load_user()
     if data.get("email"):
         return data
-    from realbricks.Page.sign_up import SignUp
-    from realbricks.test.test_onboarding_bank import (_add_bank_from_link_bank_page, _on_link_bank_page,
-                                                      _submit_sign_up)
     from realbricks.test_data.sign_up_data import valid_sign_Up_details
+    from realbricks.Utils.onboarding_helpers import (add_bank_from_link_bank_page, on_link_bank_page,
+                                                     sign_up_individual)
     from realbricks.Utils.utils import _random_email
     user = {**valid_sign_Up_details, "email": _random_email("nu")}
     context = browser.new_context(viewport={"width": 1280, "height": 1000})
     try:
         page = context.new_page()
         page.set_default_timeout(60_000)
-        page.goto(SIGN_UP_URL, wait_until="domcontentloaded", timeout=120_000)
-        sign = SignUp(page, user)
-        sign.sign_up()
-        _submit_sign_up(page, sign)
-        sign.email_verification()
-        sign.pin_setup()
-        sign.user_onboarding()
-        sign.Investment_range()
-        _on_link_bank_page(sign.np)
-        _add_bank_from_link_bank_page(sign.np)
+        sign = sign_up_individual(page, user)
+        on_link_bank_page(sign.np)
+        add_bank_from_link_bank_page(sign.np)
     finally:
         context.close()
     data = {"email": user["email"], "password": user["password"], "pin": user["pin"]}

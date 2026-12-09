@@ -104,6 +104,18 @@ def secondary_non_mutating_user(page) -> Page:
     return _login(page, SPARE_SECONDARY_USER)
 
 
+@pytest.fixture
+def fresh_context(browser):
+    """A clean browser context for sign-up flows. CLEAR_STAGING_CACHE=1 lifts staging's sign-up rate limit first."""
+    if os.getenv("CLEAR_STAGING_CACHE") == "1":
+        requests.get(f"{API_BASE_URL}/api/clear-cache", params={"cacheType": "all"}, timeout=30)
+    context = browser.new_context(viewport={"width": 1280, "height": 1000})
+    page = context.new_page()
+    page.set_default_timeout(60_000)
+    yield page
+    context.close()
+
+
 @pytest.fixture(scope="function")
 def empty_portfolio_user(page) -> Page:
     """Brand-new account: no orders, no assets."""

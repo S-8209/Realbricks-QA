@@ -1,6 +1,5 @@
 """Secondary Market access flow (RDS-1096, web): Unlock modal -> ID upload -> attestation details -> trading agreement."""
 import logging
-import re
 from playwright.sync_api import Page, expect
 from realbricks.Configs.constants import BASE_URL, TIMEOUT_MEDIUM, UPLOAD_ID
 from realbricks.Page.secondary_market_flow import S_buy_flow

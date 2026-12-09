@@ -1,4 +1,3 @@
-from realbricks.Utils.utils import _random_email
 
 # ── Base user template ─────────────────────────────────────────────────────────
 # All users inherit from this base — override only what's different

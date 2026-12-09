@@ -9,9 +9,6 @@ from realbricks.Configs.constants import (
     SHARE_TYPE_CUSTOM,
     SHARE_TYPE_MAX,
     SHARE_TYPE_EMPTY,
-    SHARE_TYPE_POPULAR,
-    PAYMENT_WALLET,
-    PAYMENT_BANK,
     INITIAL_SHARE_PRICE,
     PLATFORM_FEE,
 )

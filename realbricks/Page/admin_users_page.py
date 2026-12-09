@@ -1,7 +1,7 @@
 import re
 import logging
 from decimal import Decimal as D
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page
 from realbricks.Configs.constants import TIMEOUT_LONG
 
 logger = logging.getLogger(__name__)

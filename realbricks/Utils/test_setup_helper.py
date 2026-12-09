@@ -1,11 +1,9 @@
 from realbricks.Page.sign_up import SignUp
 import time
-from playwright.sync_api import Playwright , sync_playwright,Page
-from realbricks.Page.base_page import BasePage
+from playwright.sync_api import Page
 from realbricks.Page.add_bank_flow import Add_Bank_flow
 from realbricks.Page.initial_buy_flow import BuyFlow
-from realbricks.Configs.constants import SHARE_TYPE_CUSTOM, BASE_URL
-from realbricks.conftest import default_user
+from realbricks.Configs.constants import SHARE_TYPE_CUSTOM
 
 def create_ready_user(sign_up_page:Page,default_user):
     sign = SignUp(sign_up_page,default_user)

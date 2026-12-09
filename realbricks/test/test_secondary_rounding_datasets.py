@@ -10,20 +10,12 @@ from decimal import Decimal as D
 import pytest
 from realbricks.conftest import _login
 from realbricks.Configs.constants import SPARE_SECONDARY_USER
-from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
-from realbricks.test.test_secondary_open_orders import _cancel_if_still_open
+from realbricks.Page.secondary_market_flow import S_open_orders
 from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID
+from realbricks.Utils.secondary_helpers import cancel_if_still_open, place_order
 
 logger = logging.getLogger(__name__)
 PLATFORM = D("2.50")
-
-
-def _place(page, side, qty, price):
-    if side == "sell":
-        S_sell_flow(page, SM_PROPERTY_NAME).create_sell_order("custom", "custom", str(qty), price)
-    else:
-        S_portfolio_buy_flow(page, SM_PROPERTY_NAME).create_buy_order("custom", "custom", str(qty), price)
-    S_open_orders(page, SM_PROPERTY_NAME).dismiss_result_modal()
 
 
 def _match(db, buyer_id, seller_id, qty):
@@ -61,15 +53,15 @@ def test_single_fill_rounding(name, admin_api, aged_trading_pair, trading_pair, 
     qty, price, fee, credit, debit = SINGLE[name]
     seller_id, buyer_id = int(TRADER_A["user_id"]), int(TRADER_B["user_id"])  # A sells, B buys
     seller_page, buyer_page = trading_pair["seller"], trading_pair["buyer"]
-    _place(seller_page, "sell", qty, price)
+    place_order(seller_page, "sell", qty, price)
     try:
         started = db_client.now()
-        _place(buyer_page, "buy", qty, price)
+        place_order(buyer_page, "buy", qty, price)
         match = _wait_match(db_client, started, buyer_id, seller_id, int(qty))
         admin_api.approve_secondary_trades([match["id"]])
         r = _settle_info(db_client, match, buyer_id, seller_id)
     finally:
-        _cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
+        cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
     print(f"\nRESULT {name} {qty} x {price}: {r}")
     bad = []
     for label, got, want in (("buyer fee", r["buyer_fee"], fee), ("seller fee", r["seller_fee"], fee),
@@ -89,10 +81,10 @@ def test_dataset4_race_and_rounding(admin_api, aged_trading_pair, trading_pair, 
     ctx = browser.new_context()
     seller_page = _login(ctx.new_page(), SPARE_SECONDARY_USER)
     try:
-        _place(seller_page, "sell", 40, price)
-        s1 = db_client.now(); _place(trading_pair["buyer"], "buy", 5, price)
+        place_order(seller_page, "sell", 40, price)
+        s1 = db_client.now(); place_order(trading_pair["buyer"], "buy", 5, price)
         m5 = _wait_match(db_client, s1, b_id, seller_id, 5)
-        s2 = db_client.now(); _place(trading_pair["seller"], "buy", 35, price)
+        s2 = db_client.now(); place_order(trading_pair["seller"], "buy", 35, price)
         m35 = _wait_match(db_client, s2, c_id, seller_id, 35)
         for m in (m35, m5):  # 35-share fill first, then the 5-share fill
             admin_api.approve_secondary_trades([m["id"]])
@@ -101,7 +93,7 @@ def test_dataset4_race_and_rounding(admin_api, aged_trading_pair, trading_pair, 
         r35 = _settle_info(db_client, m35, c_id, seller_id)
     finally:
         try:
-            _cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
+            cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
         finally:
             ctx.close()
     print(f"\nRESULT D4 5-share : {r5}\nRESULT D4 35-share: {r35}")
@@ -160,15 +152,15 @@ def test_values_that_failed_before_the_fix(case, admin_api, aged_trading_pair, t
     buyer_id = next(u for u in pages if u != seller_id)
     seller_page, buyer_page = pages[seller_id], pages[buyer_id]
 
-    _place(seller_page, "sell", qty, price)
+    place_order(seller_page, "sell", qty, price)
     try:
         started = db_client.now()
-        _place(buyer_page, "buy", qty, price)
+        place_order(buyer_page, "buy", qty, price)
         match = _wait_match(db_client, started, buyer_id, seller_id, int(qty))
         admin_api.approve_secondary_trades([match["id"]])
         r = _settle_info(db_client, match, buyer_id, seller_id)
     finally:
-        _cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
+        cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
     print(f"\\nRESULT {case} ({origin}) {qty} x {price} = {value} | unrounded {value * D('0.01')} -> rule fee {fee} | "
         f"before the fix: {before} | now: fee {r['buyer_fee']}/{r['seller_fee']} credit {r['buyer_credit']} debit {r['seller_debit']} "
         f"(txns buyer {r['buyer_txn']} / seller {r['seller_txn']})")

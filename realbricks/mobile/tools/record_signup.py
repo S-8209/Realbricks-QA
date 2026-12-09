@@ -4,7 +4,7 @@ steps can be mapped from what the human actually did.
 Stop: create the file given by STOP_FILE (or wait for the time limit).
 Run: python -m realbricks.mobile.tools.record_signup
 """
-import hashlib, os, re, sys, time
+import hashlib, os, time
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from appium import webdriver

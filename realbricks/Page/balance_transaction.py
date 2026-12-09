@@ -1,6 +1,5 @@
-import re, time
+import re
 import logging
-from playwright.sync_api import Page
 from realbricks.Page.base_page import BasePage
 
 

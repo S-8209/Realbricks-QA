@@ -1,7 +1,6 @@
 # realbricks/test/test_portfolio.py
 
 import logging
-import re
 import pytest
 from playwright.sync_api import Page
 from realbricks.test_data.portfolio_data import expected_open_order_headers

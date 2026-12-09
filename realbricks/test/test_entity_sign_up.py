@@ -9,7 +9,6 @@ import logging
 from playwright.sync_api import Page, expect
 from realbricks.Page.Entity_Sign_Up import EntitySignUp
 from realbricks.test_data.sign_up_data import (
-    INVALID_SIGNUP_EMAILS,
     INVALID_SIGNUP_PASSWORDS,
     INVALID_SIGNUP_PHONES,
     User_with_existing_email,

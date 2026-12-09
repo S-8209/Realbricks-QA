@@ -25,13 +25,11 @@ import pytest
 import requests
 from playwright.sync_api import expect
 
-from realbricks.Configs.constants import API_BASE_URL, BASE_URL, SIGN_UP_URL
+from realbricks.Configs.constants import API_BASE_URL
 from realbricks.Page.bank_page import PaymentMethodsPage
-from realbricks.Page.sign_up import SignUp
-from realbricks.test.test_onboarding_bank import (_add_bank_from_link_bank_page, _on_link_bank_page,
-                                                  _submit_sign_up, fresh_context)  # noqa: F401 (fixture)
+from realbricks.Utils.onboarding_helpers import add_bank_from_link_bank_page, on_link_bank_page, sign_up_individual
 from realbricks.test.test_primary_new_user import (FEE, SMOKE_PROPERTY_ID, balances_page, expected, modal, money,
-                                                   my_assets_rows, open_buy, order_form, portfolio_card,
+                                                   my_assets_rows, open_buy, portfolio_card,
                                                    portfolio_open_orders, prop, set_shares, transaction_rows)
 from realbricks.test_data.sign_up_data import valid_sign_Up_details
 from realbricks.Utils.utils import _random_email
@@ -59,19 +57,12 @@ def test_e2e_new_investor_onboarding_bank_and_first_primary_purchase(fresh_conte
     want = expected(E2E_SHARES, p["price"])
 
     # 1-2. Sign up and onboard
-    page.goto(SIGN_UP_URL, wait_until="domcontentloaded", timeout=120_000)
-    sign = SignUp(page, user)
-    sign.sign_up()
-    _submit_sign_up(page, sign)
-    sign.email_verification()
-    sign.pin_setup()
-    sign.user_onboarding()
-    sign.Investment_range()
+    sign = sign_up_individual(page, user)
     page = sign.np
-    _on_link_bank_page(page)
+    on_link_bank_page(page)
 
     # 3. Link a bank on the page onboarding ends on
-    _add_bank_from_link_bank_page(page)
+    add_bank_from_link_bank_page(page)
     payments = PaymentMethodsPage(page).open().wait_for_banks(1)
     assert payments.numbers() == ["***0000"] and payments.primary_numbers() == ["***0000"]
     token = page.evaluate("localStorage.getItem('access_token')")

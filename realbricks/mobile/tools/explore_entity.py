@@ -1,5 +1,5 @@
 """Dev tool: replay the entity sign-up up to the entity-info screen and dump the dropdowns (page source + png)."""
-import sys, time
+import time
 from pathlib import Path
 from appium import webdriver
 from appium.options.common import AppiumOptions

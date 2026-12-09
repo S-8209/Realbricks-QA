@@ -1,11 +1,10 @@
 """Dev runner: execute the entity sign-up steps one by one; on a failure dump the screen (xml+png) and stop."""
-import sys, time, traceback
+import time, traceback
 from pathlib import Path
 from appium import webdriver
 from appium.options.common import AppiumOptions
 from realbricks.mobile import config, api
 from realbricks.mobile.screens.sign_up_screen import SignUpScreen, random_email
-from realbricks.mobile.screens.login_screen import LoginScreen
 
 out = Path(__file__).resolve().parents[1] / "page_sources" / "entity_run"; out.mkdir(parents=True, exist_ok=True)
 caps = dict(config.LOCAL_DEVICES["android"]); caps["appium:newCommandTimeout"] = 3600

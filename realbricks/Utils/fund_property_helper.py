@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../../')
 import logging
 from playwright.sync_api import Page
 from realbricks.Page.initial_buy_flow import BuyFlow
-from realbricks.Configs.constants import SHARE_TYPE_CUSTOM, LOGIN_URL
+from realbricks.Configs.constants import SHARE_TYPE_CUSTOM
 
 logger = logging.getLogger(__name__)
 

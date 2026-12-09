@@ -7,32 +7,15 @@ Rule under test: the $2.50 platform fee is charged once per order per side; late
 import logging
 from decimal import Decimal
 import pytest
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
-from realbricks.test.test_secondary_open_orders import _cancel_if_still_open
-from realbricks.test.test_secondary_platform_fee_rds1044 import _approve_in_parallel
+from realbricks.Page.secondary_market_flow import S_open_orders
 from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID, TRADE_PRICE
+from realbricks.Utils.secondary_helpers import BIG_QTY, FILLS, approve_in_parallel, cancel_if_still_open, place_order
 
 logger = logging.getLogger(__name__)
 PLATFORM_FEE = Decimal("2.50")
-BIG_QTY, FILLS = 16, (2, 14)   # same 1:7 shape as 40 = 5 + 35, with fewer shares
 REPEATS = 3
 
 
-def _place(page, side, qty, price):
-    if side == "sell":
-        S_sell_flow(page, SM_PROPERTY_NAME).create_sell_order("custom", "custom", str(qty), price)
-    else:
-        S_portfolio_buy_flow(page, SM_PROPERTY_NAME).create_buy_order("custom", "custom", str(qty), price)
-    done = page.locator(".ant-modal.success").get_by_role("button", name="Done")
-    try:
-        done.wait_for(state="visible", timeout=15000)
-    except PlaywrightTimeoutError:
-        # Seen once: the Place order click did not register and the confirmation stayed open. Click it again.
-        place = page.get_by_role("button", name="Place order")
-        assert place.is_visible(), "Order neither confirmed nor waiting on the Place order button"
-        place.click()
-    S_open_orders(page, SM_PROPERTY_NAME).dismiss_result_modal()
 
 
 @pytest.mark.mutating
@@ -62,15 +45,15 @@ def test_parallel_approvals_charge_platform_fee_once(big_side, admin_api, aged_t
         small_page, small_kind = (buyer_page, "buy") if big_side == "seller" else (seller_page, "sell")
         orders = S_open_orders(big_page, SM_PROPERTY_NAME)
         try:
-            _place(big_page, big_kind, BIG_QTY, price)
+            place_order(big_page, big_kind, BIG_QTY, price)
             matches = []
             for qty in FILLS:
                 started = db_client.now()
-                _place(small_page, small_kind, qty, price)
+                place_order(small_page, small_kind, qty, price)
                 m = db_client.wait_for_matched_trade(buyer_id, seller_id, SM_PROPERTY_ID, since=started)
                 assert m and int(m["numberOfShares"]) == qty, f"run {i}: fill of {qty} did not match"
                 matches.append(m)
-            _approve_in_parallel(admin_api, [m["id"] for m in matches])   # two requests released together
+            approve_in_parallel(admin_api, [m["id"] for m in matches])   # two requests released together
             rows = []
             for m in matches:
                 assert db_client.wait_for_secondary_trade(m["matchId"]), f"run {i}: match {m['id']} did not settle"
@@ -87,6 +70,6 @@ def test_parallel_approvals_charge_platform_fee_once(big_side, admin_api, aged_t
             if not ok:
                 failures.append(f"run {i}: platform fees {[str(r['platform']) for r in rows]} (transfers {[r['transfer'] for r in rows]}, gap {gap_ms:.0f}ms)")
         finally:
-            _cancel_if_still_open(orders, "Sell" if big_kind == "sell" else "Buy", price)
+            cancel_if_still_open(orders, "Sell" if big_kind == "sell" else "Buy", price)
     print(f"\nSUMMARY big={big_side}: {sum(1 for r in runs if r[2])}/{len(runs)} passed; gaps ms: {[round(r[1]) for r in runs]}")
     assert not failures, f"Double/missing platform fee on the big {big_side} order: " + "; ".join(failures)

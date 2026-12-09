@@ -1,24 +1,10 @@
-import json , random , re
-from pathlib import Path
-import pytest 
-from typing import List, Dict, Any
-
-def load_users(key) -> List[Dict[str, Any]]:
-    file_path = Path(__file__).parents[1] / "Data" / "Cred.json"
-    with open(file_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    user = data.get(key)
-    if not user:
-        raise ValueError(f"user {key} not available")
-    return user
-
+import random , re
 
 def _random_email(prefix: str = "sl") -> str:
     """Generate a unique yopmail address."""
     return f"{prefix}{random.randint(1, 200_000)}@yopmail.com"
 # realbricks/Utils/utils.py
 
-import re
 
 def clean_value(value: str) -> float:
     if not value:

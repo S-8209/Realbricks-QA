@@ -3,8 +3,7 @@ from realbricks.Configs.constants import (
     SHARE_TYPE_CUSTOM,
     SHARE_TYPE_POPULAR,
     PAYMENT_WALLET,
-    PAYMENT_BANK,
-    ALL_SHARES
+    PAYMENT_BANK
 )
 
 # ── Calculation test data ──────────────────────────────────────────────────────

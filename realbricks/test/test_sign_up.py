@@ -9,8 +9,8 @@ from realbricks.test_data.sign_up_data import (
     INVALID_SIGNUP_PASSWORDS,
     INVALID_SIGNUP_PHONES
 )
-from realbricks.Configs.constants import SIGN_UP_URL, SUCCESS_SIGN_UP_URL, INITIAL_MARKETPLACE_URL
-from realbricks.Page.sign_up import SignUp ,EntitySignUp
+from realbricks.Configs.constants import SUCCESS_SIGN_UP_URL, INITIAL_MARKETPLACE_URL
+from realbricks.Page.sign_up import SignUp
 from realbricks.Utils.utils import _random_email
 
 logger = logging.getLogger(__name__)

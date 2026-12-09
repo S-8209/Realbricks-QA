@@ -5,7 +5,6 @@ from typing import Optional
 from playwright.sync_api import Page
 from realbricks.Page.base_page import BasePage
 from realbricks.Configs.constants import (
-    TIMEOUT_SHORT,
     TIMEOUT_MEDIUM,
     SHARE_TYPE_MAX,
     SHARE_TYPE_CUSTOM,
@@ -15,10 +14,8 @@ from realbricks.Configs.constants import (
     SHARE_TYPE_EMPTY,
     PLATFORM_FEE,
     PORTFOLIO_URL,
-    share_options,
     BASE_URL
 )
-from realbricks.Utils.utils import clean_value
 
 logger = logging.getLogger(__name__)
 
@@ -219,6 +216,3 @@ class BuyFlow(BasePage):
         self.page.locator(".fw-600.text-copper.cursor-pointer").nth(0).click()
         logger.info(f"Portfolio order content: {content}")
         return content
-    
-    def user_logout(self)-> list:
-        self.page

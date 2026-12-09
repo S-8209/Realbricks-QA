@@ -1,4 +1,3 @@
-import pytest
 from realbricks.Page.add_bank_flow import Add_Bank_flow
 from playwright.sync_api import expect
 

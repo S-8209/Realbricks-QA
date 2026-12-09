@@ -4,11 +4,9 @@ from realbricks.Page.base_page import BasePage
 from playwright.sync_api import Page
 
 from realbricks.Configs.constants import FORGET_PASSWORD_USER
-from realbricks.conftest import page
 class Forget_password(BasePage):
     def __init__(self,page:Page):
         self.page=page
-        auth_body=page.locator(".auth_form_body")
         # self.success_message=page.get_by_text("You have successfully reset your password.")
     def Forget_password_redirection(self):
         self.page.get_by_role("link",name="Forgot password").click()

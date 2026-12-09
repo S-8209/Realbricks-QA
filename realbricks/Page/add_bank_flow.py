@@ -1,7 +1,7 @@
 import logging
 from playwright.sync_api import Page
 from realbricks.Page.base_page import BasePage
-from realbricks.Configs.constants import TIMEOUT_SHORT, TIMEOUT_MEDIUM, TIMEOUT_LONG
+from realbricks.Configs.constants import TIMEOUT_SHORT
 
 logger = logging.getLogger(__name__)
 

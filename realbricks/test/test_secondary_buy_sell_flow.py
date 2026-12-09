@@ -6,7 +6,6 @@ from realbricks.Page.secondary_market_flow import S_buy_flow, S_sell_flow, S_por
 from datetime import datetime, timedelta, timezone
 import pytest
 from realbricks.Configs.constants import TIMEOUT_MEDIUM, TIMEOUT_LONG, PORTFOLIO_URL
-from playwright.sync_api import expect
 from realbricks.test_data.secondary_trade_data import (
     TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID, TRADE_QTY, TRADE_PRICE,
     BUY_OWNERSHIP_EXCEEDED_MESSAGE, SELL_OWNERSHIP_EXCEEDED_MESSAGE,

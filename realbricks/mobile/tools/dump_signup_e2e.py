@@ -2,7 +2,7 @@
 Creates a throwaway yopmail user on staging once the wizard completes account creation.
 Run: python -m realbricks.mobile.tools.dump_signup_e2e [N_extra_screens]
 """
-import sys, time, json
+import sys, time
 from pathlib import Path
 from appium import webdriver
 from appium.options.common import AppiumOptions
@@ -24,7 +24,6 @@ def snap(name):
     print("saved", f"{n:02d}_{name}", flush=True)
 
 
-import re
 import xml.etree.ElementTree as ET
 from appium.webdriver.common.appiumby import AppiumBy as By
 from realbricks.test_data.sign_up_data import valid_sign_Up_details as U

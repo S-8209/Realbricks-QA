@@ -6,11 +6,10 @@ from decimal import Decimal as D
 import pytest
 from realbricks.Configs.constants import BASE_URL
 from realbricks.Page.balance_transaction import balance_and_transaction
-from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
+from realbricks.Page.secondary_market_flow import S_open_orders
 from realbricks.Utils.utils import clean_value
-from realbricks.test.test_secondary_fee_race import _place  # retries a Place order click that did not register
-from realbricks.test.test_secondary_open_orders import _cancel_if_still_open
 from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID, TRADE_PRICE, TRADE_QTY
+from realbricks.Utils.secondary_helpers import cancel_if_still_open, place_order
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +37,10 @@ def test_portfolio_values_change_after_secondary_trade(admin_api, aged_trading_p
         'SELECT "averagePrice" AS p FROM public."UserPropertyHoldings" WHERE "userId"=%s AND "propertyId"=%s AND "deletedAt" IS NULL',
         (seller_id, SM_PROPERTY_ID))["p"]))   # the shares card is cost basis: shares x average price
     before = {"seller": _cards(seller_page), "buyer": _cards(buyer_page)}
-    _place(seller_page, "sell", qty, price)
+    place_order(seller_page, "sell", qty, price)
     try:
         started = db_client.now()
-        _place(buyer_page, "buy", qty, price)
+        place_order(buyer_page, "buy", qty, price)
         m = db_client.wait_for_matched_trade(buyer_id, seller_id, SM_PROPERTY_ID, since=started)
         assert m and int(m["numberOfShares"]) == qty
         pending = {"seller": _cards(seller_page), "buyer": _cards(buyer_page)}   # matched, not yet approved
@@ -50,7 +49,7 @@ def test_portfolio_values_change_after_secondary_trade(admin_api, aged_trading_p
         bt = db_client.wait_for_transfer(m["matchId"], buyer_id, "Bought")
         st = db_client.wait_for_transfer(m["matchId"], seller_id, "Sold")
     finally:
-        _cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
+        cancel_if_still_open(S_open_orders(seller_page, SM_PROPERTY_NAME), "Sell", price)
     buyer_page.reload(); seller_page.reload()
     after = {"seller": _cards(seller_page), "buyer": _cards(buyer_page)}
 

@@ -1,8 +1,7 @@
-import time
-import pytest, logging
+import logging
 from realbricks.Page.forget_password import Forget_password
 from playwright.sync_api import Page
-from playwright.sync_api import Playwright, sync_playwright, expect
+from playwright.sync_api import expect
 
 logger=logging.getLogger(__name__)
 

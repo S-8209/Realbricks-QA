@@ -6,7 +6,6 @@ test_data/attest_user.json). The mutating test creates its own user because subm
 """
 import json
 import logging
-import re
 import uuid
 from pathlib import Path
 import pytest

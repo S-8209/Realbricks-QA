@@ -1,9 +1,6 @@
-import json , time
-from pathlib import Path
 from playwright.sync_api import Page
 
-from realbricks.Utils.utils import load_users
-from realbricks.Configs.constants import LOGIN_URL ,QA_USER
+from realbricks.Configs.constants import LOGIN_URL
 from realbricks.Page.base_page import BasePage   
 QA_USER1 = {
     "email"   : "sl61114@yopmail.com",

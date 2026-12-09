@@ -26,3 +26,7 @@ playwright-report/
 
 # Appium locator dumps (contain account data)
 realbricks/mobile/page_sources/
+
+# Output of the manual "Debug Login" workflow
+login_page_screenshot.png
+login_page_debug.html

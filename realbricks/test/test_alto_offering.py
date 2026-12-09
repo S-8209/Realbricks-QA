@@ -7,14 +7,14 @@ import pytest
 from playwright.sync_api import expect
 from realbricks.DB.db_connector import DBConnector
 from realbricks.Page.admin_property_page import AdminPropertyPage
-from realbricks.test.test_secondary_fee_race_admin_ui import _login
+from realbricks.Utils.secondary_helpers import admin_ui_login
 
 
 @pytest.fixture(scope="module")
 def super_admin_context(browser):
     db = DBConnector()
     ctx = browser.new_context(viewport={"width": 1600, "height": 1000})
-    _login(ctx, db)   # sagar10@yopmail.com is a Super Admin
+    admin_ui_login(ctx, db)   # sagar10@yopmail.com is a Super Admin
     db.close()
     yield ctx
     ctx.close()

@@ -4,16 +4,13 @@ A big order (20 shares) is filled by two small orders (10 and 10). Whatever orde
 exactly one fill of the big order may carry the $2.50 and the other must show $0.00.
 """
 import logging
-import threading
 from decimal import Decimal
 import pytest
-import requests
-from realbricks.Configs.constants import PORTFOLIO_URL, ADMIN_API_BASE_URL
 from realbricks.Page.secondary_market_flow import S_sell_flow, S_portfolio_buy_flow, S_open_orders
-from realbricks.test.test_secondary_open_orders import _cancel_if_still_open
 from realbricks.test_data.secondary_trade_data import (
     TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID, TRADE_PRICE,
 )
+from realbricks.Utils.secondary_helpers import approve_in_parallel, cancel_if_still_open
 
 logger = logging.getLogger(__name__)
 
@@ -21,29 +18,6 @@ BIG_QTY, FILLS = 20, (10, 10)
 PLATFORM_FEE = Decimal("2.50")
 
 
-def _approve_in_parallel(admin_api, match_ids):
-    """One approve request per match, released together. Plain requests + threads: Playwright's request context
-    must stay on its own thread."""
-    gate = threading.Barrier(len(match_ids))
-    results = {}
-
-    def approve(match_id):
-        gate.wait()
-        r = requests.post(
-            f"{ADMIN_API_BASE_URL}/api/v1/transactions/secondary-trade/bulk-approve",
-            json={"selectedTradeId": [str(match_id)]},
-            headers={"Authorization": f"Bearer {admin_api.token}"},
-            timeout=60,
-        )
-        results[match_id] = (r.status_code, r.text[:120])
-
-    threads = [threading.Thread(target=approve, args=(m,)) for m in match_ids]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert all(code < 300 for code, _ in results.values()), f"Parallel approval failed: {results}"
-    logger.info(f"Approved in parallel: {results}")
 
 
 @pytest.mark.smoke
@@ -93,7 +67,7 @@ def test_platform_fee_charged_once_on_big_order(
 
         order = list(reversed(matches)) if approval == "reversed" else matches
         if approval == "parallel":
-            _approve_in_parallel(admin_api, [m["id"] for m in matches])
+            approve_in_parallel(admin_api, [m["id"] for m in matches])
         elif approval == "simultaneous":
             # One bulk approval carrying both matches, as selecting both rows in the admin panel does
             admin_api.approve_secondary_trades([m["id"] for m in matches])
@@ -121,4 +95,4 @@ def test_platform_fee_charged_once_on_big_order(
         )
         assert all(r["platform_fee"] in (Decimal("0"), PLATFORM_FEE) for r in rows)
     finally:
-        _cancel_if_still_open(big_orders, "Sell" if big_side == "seller" else "Buy", price)
+        cancel_if_still_open(big_orders, "Sell" if big_side == "seller" else "Buy", price)

@@ -7,13 +7,8 @@ from playwright.sync_api import Page
 from realbricks.Page.base_page import BasePage
 
 from realbricks.Configs.constants import (
-    SIGN_UP_URL,
     LOGIN_URL,
-    YOPMAIL_URL,
     API_BASE_URL,
-    DEFAULT_PIN,
-    TIMEOUT_SHORT,
-    TIMEOUT_MEDIUM,
     TIMEOUT_LONG,
     ONBOARDING_SUCCESS_URL,
     UPLOAD_ID

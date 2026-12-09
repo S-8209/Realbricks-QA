@@ -1,34 +1,16 @@
 """Platform-fee race through the ADMIN UI: two browser tabs, one pending match ticked in each, both APPROVE clicks
 fired at the same scheduled instant. Rule: the $2.50 platform fee is charged once per order per side."""
 import logging
-import os
 from decimal import Decimal
 import pytest
-from realbricks.Configs.constants import ADMIN_EMAIL, ADMIN_PASSWORD
-from realbricks.test.test_secondary_open_orders import _cancel_if_still_open
-from realbricks.test.test_secondary_fee_race import _place, BIG_QTY, FILLS
 from realbricks.Page.secondary_market_flow import S_open_orders
 from realbricks.test_data.secondary_trade_data import TRADER_A, TRADER_B, SM_PROPERTY_NAME, SM_PROPERTY_ID, TRADE_PRICE
+from realbricks.Utils.secondary_helpers import ADMIN_UI, BIG_QTY, FILLS, admin_ui_login, cancel_if_still_open, place_order
 
 logger = logging.getLogger(__name__)
-ADMIN_UI = os.getenv("ADMIN_UI_URL", "https://staging-backendui.realbricks.com")
 PLATFORM_FEE = Decimal("2.50")
 
 
-def _login(context, db):
-    page = context.new_page()
-    page.goto(f"{ADMIN_UI}/login")
-    page.fill("input[name=email]", ADMIN_EMAIL)
-    page.fill("input[name=password]", ADMIN_PASSWORD)
-    since = db.now()
-    page.get_by_role("button", name="SIGN IN").click()
-    page.wait_for_url("**/verify-otp")
-    otp = str(db.wait_for_admin_otp(since))
-    for i, ch in enumerate(otp):
-        page.locator("input[type=text]").nth(i).fill(ch)
-    page.get_by_role("button", name="SUBMIT OTP").click()
-    page.wait_for_url(lambda u: "verify-otp" not in u and "login" not in u)
-    page.close()
 
 
 def _prepare_tab(context, transaction_id):
@@ -77,15 +59,15 @@ def test_admin_ui_parallel_approvals_charge_platform_fee_once(big_side, aged_tra
     context = browser.new_context(viewport={"width": 1600, "height": 900})
     orders = S_open_orders(big_page, SM_PROPERTY_NAME)
     try:
-        _place(big_page, big_kind, BIG_QTY, price)
+        place_order(big_page, big_kind, BIG_QTY, price)
         matches = []
         for qty in FILLS:
             started = db_client.now()
-            _place(small_page, small_kind, qty, price)
+            place_order(small_page, small_kind, qty, price)
             m = db_client.wait_for_matched_trade(buyer_id, seller_id, SM_PROPERTY_ID, since=started)
             assert m and int(m["numberOfShares"]) == qty
             matches.append(m)
-        _login(context, db_client)
+        admin_ui_login(context, db_client)
         tabs = [_prepare_tab(context, m["id"]) for m in matches]
         _click_both_at(tabs)
         rows = []
@@ -104,6 +86,6 @@ def test_admin_ui_parallel_approvals_charge_platform_fee_once(big_side, aged_tra
     finally:
         context.close()
         try:
-            _cancel_if_still_open(orders, "Sell" if big_kind == "sell" else "Buy", price)
+            cancel_if_still_open(orders, "Sell" if big_kind == "sell" else "Buy", price)
         except Exception as e:
             print(f"\nCLEANUP-ERROR (order not cancellable, probably still has a pending match): {str(e)[:120]}")
