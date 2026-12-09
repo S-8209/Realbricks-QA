@@ -2,7 +2,7 @@
 
     python -m realbricks.Utils.coverage_sheet
 
-Reads realbricks/test/*.py (no network), reports/junit-readonly.xml for results, and writes
+Reads realbricks/test/**/*.py (no network), reports/junit-readonly.xml for results, and writes
 reports/Realbricks_Test_Coverage_Primary_Secondary_Portfolio.xlsx and .csv. The xlsx is written with the standard library
 only, so no Excel package is needed.
 """
@@ -24,25 +24,24 @@ TESTS = ROOT / "realbricks" / "test"
 REPORTS = ROOT / "reports"
 OUT = REPORTS / "Realbricks_Test_Coverage_Primary_Secondary_Portfolio"
 
-# test file -> (area, sub-area, ticket)
+# test file (path under realbricks/test, no .py) -> (area, sub-area, ticket)
 AREAS = {
-    "initial_buy": ("Primary", "Initial offering buy flow", ""),
-    "alto_offering": ("Primary", "Create property with Alto offering (admin)", "RDS-861"),
-    "property_detail": ("Primary", "Property detail page", ""),
-    "portfolio": ("Portfolio", "Portfolio, dividends and wallet", ""),
-    "portfolio_asset_page": ("Portfolio", "Asset page figures", ""),
-    "balance_transaction": ("Portfolio", "Balances and transactions", ""),
-    "my_assets_primary": ("Portfolio", "My Assets and Open Orders (primary offering)", "RDS-1014"),
-    "secondary_buy_sell_flow": ("Secondary", "Buy and sell flow, matched trade", ""),
-    "secondary_validation": ("Secondary", "Order form validation", ""),
-    "secondary_open_orders": ("Secondary", "Open orders: cancel, edit, details", ""),
-    "secondary_rounding_datasets": ("Secondary", "Rounding and fee datasets", ""),
-    "secondary_platform_fee_rds1044": ("Secondary", "Platform fee", "RDS-1044"),
-    "secondary_fee_race": ("Secondary", "Fee race (API)", ""),
-    "secondary_fee_race_admin_ui": ("Secondary", "Fee race (admin UI)", ""),
-    "secondary_transaction_history": ("Secondary", "Transaction history", ""),
-    "secondary_portfolio_values": ("Secondary", "Portfolio values after a trade", ""),
-    "signup_referral_rds1056": ("Sign-up", "Referral code validation", "RDS-1056"),
+    "primary/test_primary_buy_validation": ("Primary", "Initial offering buy flow", ""),
+    "admin/test_admin_create_offering": ("Primary", "Create property with Alto offering (admin)", "RDS-861"),
+    "property/test_property_detail": ("Primary", "Property detail page", ""),
+    "portfolio/test_portfolio": ("Portfolio", "Portfolio, dividends and wallet", ""),
+    "portfolio/test_portfolio_asset_page": ("Portfolio", "Asset page figures", ""),
+    "portfolio/test_balances_transactions": ("Portfolio", "Balances and transactions", ""),
+    "primary/test_primary_in_my_assets": ("Portfolio", "My Assets and Open Orders (primary offering)", "RDS-1014"),
+    "secondary/test_secondary_buy_sell": ("Secondary", "Buy and sell flow, matched trade", ""),
+    "secondary/test_secondary_validation": ("Secondary", "Order form validation", ""),
+    "secondary/test_secondary_open_orders": ("Secondary", "Open orders: cancel, edit, details", ""),
+    "secondary/test_secondary_fees": ("Secondary", "Platform fee and rounding datasets", "RDS-1030, RDS-1044"),
+    "investigations/test_fee_race_api": ("Secondary", "Fee race (API)", ""),
+    "investigations/test_fee_race_admin_ui": ("Secondary", "Fee race (admin UI)", ""),
+    "secondary/test_secondary_transaction_history": ("Secondary", "Transaction history", ""),
+    "secondary/test_secondary_portfolio_values": ("Secondary", "Portfolio values after a trade", ""),
+    "signup/test_referral_code": ("Sign-up", "Referral code validation", "RDS-1056"),
 }
 AREA_ORDER = ["Primary", "Secondary", "Portfolio", "Sign-up"]
 COVERS = {
@@ -63,7 +62,7 @@ PORTFOLIO_NOTES = {
     "test_chart_tooltip_value_is_total_account_value": "Suspected defect: chart value is NAV, not Total Account Value (QA user: $1,520.70 vs $3,773.78).",
     "test_chart_tooltip_gains_and_dividends_match_the_popup": "Needs confirmation: realized gains $616.74 on the chart vs $619.74 in the popup.",
 }
-R1056 = {  # test_signup_referral_rds1056.py, run Nov 30 (non-mutating subset)
+R1056 = {  # signup/test_referral_code.py (was test_signup_referral_rds1056.py), run Nov 30 (non-mutating subset)
     "test_tc01_valid_user_code_signs_up": "rate", "test_tc02_each_internal_code_is_accepted": "rate",
     "test_tc03_random_15_letter_code_is_flagged_before_submit": "xfail", "test_tc04_zip_code_is_flagged_before_submit": "xfail",
     "test_tc04_zip_code_is_rejected_by_the_server": "rate", "test_tc05_leaving_the_field_runs_a_server_check": "xfail",
@@ -94,7 +93,7 @@ PRIORITY = ["fail-state", "fail-assert", "fail-other", "fail-timeout", "env-ssh"
 
 def pytest_ids(*extra):
     out = subprocess.run([sys.executable, "-m", "pytest", "realbricks/test", "--collect-only", "-q", *extra], cwd=ROOT,
-                         env={**os.environ, "HEADLESS": "true"}, capture_output=True, text=True).stdout
+                         env={**os.environ, "HEADLESS": "true", "INCLUDE_INVESTIGATIONS": "1"}, capture_output=True, text=True).stdout
     return [l.strip() for l in out.splitlines() if "::" in l]
 
 
@@ -155,11 +154,11 @@ def build_rows():
     mutating = {re.sub(r"\[.*", "", i) for i in pytest_ids("-m", "mutating")}
     variants = collections.Counter(re.sub(r"\[.*", "", i) for i in ids)
     res, note = junit_results()
-    for f, answers in (("test_portfolio", PORTFOLIO_RERUN), ("test_signup_referral_rds1056", None)):
+    for f, answers in (("test_portfolio", PORTFOLIO_RERUN), ("test_referral_code", None)):
         pass
     rows = {}
     for f, (area, sub, ticket) in AREAS.items():
-        path = TESTS / f"test_{f}.py"
+        path, stem = TESTS / f"{f}.py", Path(f).name
 
         def visit(body, cls=""):
             for node in body:
@@ -167,13 +166,13 @@ def build_rows():
                     visit(node.body, node.name)
                 elif isinstance(node, ast.FunctionDef) and node.name.startswith("test_"):
                     doc = (ast.get_docstring(node) or "").strip().split("\n")[0]
-                    nid = f"realbricks/test/test_{f}.py::" + (f"{cls}::" if cls else "") + node.name
+                    nid = f"realbricks/test/{f}.py::" + (f"{cls}::" if cls else "") + node.name
                     m = re.match(r"^((?:TC|CO|R)[-_ ]?\d+[a-z]?)\s*[-:–]\s*(.*)", doc)
                     code, desc = (m.group(1), m.group(2)) if m else ("", doc or re.sub(r"_", " ", node.name[5:]).capitalize())
                     skip = any("skip" in ast.unparse(d) for d in node.decorator_list)
                     rows[(f, cls, node.name)] = dict(
                         area=area, sub=sub, ticket=ticket, cls=cls, name=node.name, code=code, desc=desc,
-                        variants=variants.get(nid, 1), mut=nid in mutating, file=f"test_{f}.py", mod=f"test_{f}", skip=skip,
+                        variants=variants.get(nid, 1), mut=nid in mutating, file=f"{f}.py", mod=stem, skip=skip,
                         asserts=assertion_count(path, node.name))
         visit(ast.parse(path.read_text()).body)
     rows = list(rows.values())
@@ -183,7 +182,7 @@ def build_rows():
             res[key] = [PORTFOLIO_RERUN.get(r["name"], "pass")]
             if r["name"] in PORTFOLIO_NOTES:
                 note[key] = PORTFOLIO_NOTES[r["name"]]
-        if r["mod"] == "test_signup_referral_rds1056":
+        if r["mod"] == "test_referral_code":
             kind = R1056.get(r["name"], "rate")
             res[key] = [{"pass": "pass", "xfail": "xfail", "rate": "skip-rate", "design": "skip-design"}[kind]]
             if kind in R1056_NOTES:
@@ -200,7 +199,7 @@ def judge(r):
     k = r["rk"]
     if k == "pass":
         v, why = "Confirmed - passed in the run", ""
-    elif k == "xfail" and r["mod"] == "test_signup_referral_rds1056":
+    elif k == "xfail" and r["mod"] == "test_referral_code":
         v, why = "Known gap - expected failure", r["rnote"]
     elif k == "xfail":
         v, why = "Known app bug - expected failure", r["rnote"]
@@ -362,7 +361,7 @@ def area_data(rows, area):
 
 
 def case_1056_sheet(rows):
-    by_name = {r["name"]: r for r in rows if r["mod"] == "test_signup_referral_rds1056"}
+    by_name = {r["name"]: r for r in rows if r["mod"] == "test_referral_code"}
     data = [["Ticket case", "Part", "Scenario", "Expected (from the ticket)", "Automated by", "Latest automated result", "Seen by hand (Nov 30)", "Notes"]]
     for tc, part, scenario, expected, tests, hand in CASES_1056:
         if part == "2":
@@ -385,7 +384,7 @@ def build():
     rows.append(dict(area="Portfolio", sub="Balances and transactions", ticket="", cls="TestBalanceTransaction",
                      name="test_transaction_list_matches_popup_detail (first copy)", code="",
                      desc="First definition of this test. Python replaces it with the second definition of the same name, so it never runs.",
-                     variants=1, mut=False, file="test_balance_transaction.py", mod="", skip=False, asserts=0, rk=None, rnote="",
+                     variants=1, mut=False, file="portfolio/test_balances_transactions.py", mod="", skip=False, asserts=0, rk=None, rnote="",
                      result="Never runs", validity="Invalid - dead code", why="Defined twice in the same class; delete or rename one."))
     by = collections.defaultdict(lambda: [0, 0, 0, 0])
     for r in rows:
@@ -409,7 +408,7 @@ def build():
                 ["2", "'Unverified' means the case has assertions but no run has confirmed it yet. It does not mean the assertions match the requirement; that needs a review against the manual cases."],
                 ["3", "'Confirmed' for a passing test means it passed against staging, not that its assertions are complete."],
                 ["4", "RDS-1056: the server-side referral check is deployed; the live check on the field is not on staging yet, so those tests are recorded as expected failures. Part 2 is not automated."],
-                ["5", "test_transaction_list_matches_popup_detail is defined twice in test_balance_transaction.py; the first copy never runs (listed as dead code)."],
+                ["5", "test_transaction_list_matches_popup_detail is defined twice in portfolio/test_balances_transactions.py; the first copy never runs (listed as dead code)."],
                 ["6", "Tests marked Mutating place real orders, approve trades, backdate purchases or create users on shared staging; they run in the serial phase."]]
     sheets = [("Summary", summary, [34, 16, 24, 15, 15, 110], 4, False)]
     sheets += [(a, area_data(rows, a), WIDTHS, 1, True) for a in AREA_ORDER]

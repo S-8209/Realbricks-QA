@@ -4,6 +4,7 @@
 #   ./run_regression.sh readonly   parallel phase only (no DB needed)
 #   ./run_regression.sh mutating   serial phase only (needs the DB tunnel)
 # Environment: WORKERS (default 4), HEADLESS (default true).
+# Tests in realbricks/test/investigations and /scratch are skipped; add INCLUDE_INVESTIGATIONS=1 to run them too.
 set -u
 cd "$(dirname "$0")"
 export HEADLESS="${HEADLESS:-true}"
