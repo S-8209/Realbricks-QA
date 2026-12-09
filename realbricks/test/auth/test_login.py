@@ -57,7 +57,9 @@ class TestLogin:
             login.Open()
             login.Login()
             login.login_button()
-            expect(page.locator("//div[@role='alert']", has_text="email must be an email")).to_be_visible()
+            # The server now answers a malformed email with the same generic message as a wrong password.
+            # It can take a few seconds on staging, so wait longer than the default.
+            expect(login.creds).to_be_visible(timeout=15000)
             logger.info(f"TC04 - Invalid email error visible for: {email}")
         except Exception as e:
             logger.error(f"TC04 - Test failed for {email}: {str(e)}")
