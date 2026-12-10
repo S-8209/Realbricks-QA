@@ -1,7 +1,7 @@
 import pytest
 import logging
 from playwright.sync_api import Page, expect
-from realbricks.Page.add_bank_flow import Add_Bank_flow
+from realbricks.Page.bank_page import PaymentMethodsPage
 from realbricks.test_data.sign_up_data import (
     User_with_existing_email,
     Id_upload_user,
@@ -83,8 +83,8 @@ class TestSignUp:
             sign.user_onboarding() 
             sign.Investment_range()
             sign.add_bank_via_onbaording()
-            add_bank = Add_Bank_flow(sign.np)
-            add_bank.add_bank_flow()
+            # Same Plaid steps as the bank tests: Plaid no longer always asks for a phone number first
+            PaymentMethodsPage(sign.np).link_bank_from_dialog("Bank of America", "Plaid Checking")
             logger.info("TC04 - Onboarding with bank completed successfully")
         except Exception as e:
             logger.error(f"TC04 failed: {str(e)}")
@@ -165,7 +165,7 @@ class TestSignUp:
             raise
 
     def test_onboarding_with_upload_id(self, sign_up_page: Page):
-        """TC10 - Valid user can complete onboarding with ID upload."""
+        """TC10 - A user KYC cannot verify automatically uploads an ID and is left waiting for admin approval."""
         logger.info("TC10 - Starting onboarding with ID upload")
         try:
             sign = SignUp(sign_up_page, {**Id_upload_user, "email": _random_email()})   # a fixed email can only sign up once
@@ -176,8 +176,9 @@ class TestSignUp:
             sign.user_onboarding()
             sign.id_upload()
             sign.Investment_range()
-            sign.skip_add_bank()
-            expect(sign.np).to_have_url(INITIAL_MARKETPLACE_URL)
+            # Staging only auto-verifies "John Smith"; anyone else is sent to the account page (no bank-linking step)
+            # and stays unverified until an admin approves KYC
+            expect(sign.np.get_by_text("Your account is not fully verified")).to_be_visible(timeout=60000)
             logger.info("TC10 - Onboarding with ID upload completed successfully")
         except Exception as e:
             logger.error(f"TC10 failed: {str(e)}")

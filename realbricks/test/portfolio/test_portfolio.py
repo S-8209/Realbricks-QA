@@ -3,6 +3,7 @@
 import logging
 import pytest
 from playwright.sync_api import Page
+from realbricks.Utils.primary_helpers import load_user, login
 from realbricks.test_data.portfolio_data import expected_open_order_headers
 from decimal import Decimal
 from realbricks.Page.portfolio_flow import Portfolio_Cal
@@ -251,7 +252,7 @@ def test_open_order_headers(logged_in_page: Page):
         logger.error(f"Open order header validation failed: {str(e)}")
         raise
 
-def test_1st_open_order_data(logged_in_page: Page):
+def test_1st_open_order_data(page: Page):
     """
     TC - Verify calculations, field validity and popup cross-validation
     for the most recent open order.
@@ -259,7 +260,12 @@ def test_1st_open_order_data(logged_in_page: Page):
     logger.info("TC - Validating open order 1st row data")
 
     try:
-        portfolio = Portfolio_Cal(logged_in_page)
+        # The shared login has no open orders, so use the new user created by the primary tests (has a pending order)
+        user = load_user()
+        if not user.get("worked_order"):
+            pytest.skip("No new user with a primary order yet: run test_primary_buy_new_user first")
+        login(page, user)
+        portfolio = Portfolio_Cal(page)
         portfolio.portfolio_navigation()
 
         (
