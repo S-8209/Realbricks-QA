@@ -18,6 +18,7 @@ from realbricks.Configs.constants import (
     ENTITY_NAME_MAX_LENGTH,
     SUCCESS_SIGN_UP_URL,
     INITIAL_MARKETPLACE_URL,
+    QA_USER,
 )
 
 logger = logging.getLogger(__name__)
@@ -351,12 +352,14 @@ class TestEntitySignUp:
         sign.submit_sign_up()
         logger.info(f"TC12 - Entity name accepted: {entity_name}")
 
+    @pytest.mark.skip(reason="Not written: the maximum length for State of Incorporation is not confirmed")
     def test_state_of_incorporation_max_length(self, sign_up_page: Page, entity_signup):
         """TC21 - State of Incorporation at max length is accepted."""
         # TODO: ticket says "same as First/Last Name" — need that actual character
         # limit confirmed before writing this properly.
         pass
 
+    @pytest.mark.skip(reason="Not written: product has not confirmed whether fields reset or persist")
     def test_toggle_retains_or_resets_entity_fields(self, sign_up_page: Page, entity_signup):
         """TC14 - Switching Entity -> Individual -> Entity: check if fields reset or persist."""
         logger.info("TC14 - Testing field persistence across toggles")
@@ -369,15 +372,14 @@ class TestEntitySignUp:
         logger.info(f"TC14 - Entity Name after toggle: '{entity_name_value}'")
         # TODO: assert expected behavior once confirmed with product — reset vs. persisted
 
-    def test_same_email_individual_and_entity(self, sign_up_page: Page, default_user, entity_signup):
-        """TC15 - Email used for Individual signup is rejected for Entity signup too."""
+    def test_same_email_individual_and_entity(self, sign_up_page: Page, entity_signup):
+        """TC15 - An email already registered for an Individual account is rejected for Entity signup too."""
         logger.info("TC15 - Testing cross-account-type duplicate email")
-        # NOTE: default_user is only a fresh, unregistered fixture — this test's
-        # premise needs an ALREADY-signed-up email to be meaningful.
-        entity_signup["email"] = default_user["email"]
+        # The shared QA login account is a registered individual, so the server rejects this and creates nothing.
+        entity_signup["email"] = QA_USER["email"]
         sign = EntitySignUp(sign_up_page, entity_signup)
         sign.select_entity_account_type()
         sign.entity_details()
-        sign.submit_sign_up()
+        sign.submit_sign_up(wait_for_confirmation=False)  # a duplicate never reaches the confirmation page
         expect(sign.loc_duplicate_email).to_be_visible()
         logger.info("TC15 - Cross-type duplicate email correctly rejected")

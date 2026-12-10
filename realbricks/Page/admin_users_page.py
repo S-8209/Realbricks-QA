@@ -7,7 +7,7 @@ from realbricks.Configs.constants import TIMEOUT_LONG
 logger = logging.getLogger(__name__)
 ADMIN_UI = "https://staging-backendui.realbricks.com"
 
-COLUMNS = ["LEGAL NAME", "EMAIL", "ACCOUNT TYPE", "STATE", "CITY", "KYC APPROVED", "ADMIN APPROVED", "INVESTMENT STATUS",
+COLUMNS = ["LEGAL NAME", "EMAIL", "ACCOUNT TYPE", "STATE", "CITY", "KYC APPROVED", "ADMIN APPROVED", "TRADING APPROVED", "INVESTMENT STATUS",
            "REGULATION D STATUS", "PROPERTIES INVESTED", "TOTAL VALUE", "SSN", "PHONE NUMBER", "REFERRAL CODE",
            "REFERRED BY USER", "SUBSCRIBE FOR SMS", "ONBOARDING STAGE", "REGISTERED ON", "ACTION"]
 TABS = ["US Users", "Non-US Users", "Duplicate Users", "Rewarded Users"]

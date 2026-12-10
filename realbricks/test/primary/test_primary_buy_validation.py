@@ -183,10 +183,12 @@ class TestBuyFlow:
             logger.error(f"TC06 failed — Exceed max shares: {str(e)}")
             raise
     def test_buy_zero_shares(self,logged_in_page: Page):
-        "TC07 - Buy with 0 shares"
+        "TC07 - Buy with 0 shares: the order cannot be previewed"
         logger.info("TC07 - 0 shares buy")
         buy=BuyFlow(logged_in_page)
         buy.buy_share()
+        buy.share_selection(share_type=SHARE_TYPE_CUSTOM, amount="0")
+        expect(logged_in_page.get_by_role("button", name="Preview order")).to_be_disabled()
         
 
     # ─────────────────────────────────────────

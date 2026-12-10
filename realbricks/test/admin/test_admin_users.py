@@ -130,9 +130,13 @@ class TestUserFilters:
 
 class TestUserSorting:
     def test_email_sorts_ascending_then_descending(self, users):
+        # The server orders by the database's language rules, which ignore '@' and '.', so compare the same way
+        def key(email):
+            return re.sub(r"[^a-z0-9]", "", email.lower())
+
         users.sort_by("EMAIL")
-        first = [e.lower() for e in users.emails()]
+        first = [key(e) for e in users.emails()]
         users.sort_by("EMAIL")
-        second = [e.lower() for e in users.emails()]
+        second = [key(e) for e in users.emails()]
         assert sorted(first) == first or sorted(first, reverse=True) == first, f"first click not sorted: {first}"
         assert first != second and (sorted(second) == second or sorted(second, reverse=True) == second), "second click did not reverse the order"
