@@ -25,7 +25,7 @@ from playwright.sync_api import Page, expect
 from realbricks.Configs.constants import BASE_URL
 from realbricks.Page.initial_buy_flow import BuyFlow
 from realbricks.Utils.primary_helpers import (
-    CAP, FEE, PROPERTY_ID, SMOKE_PROPERTY_ID, TX_LIMIT, WORKED_SHARES, balances_page, cap_shares, expected, goto, load_user, login, modal, money, my_assets_rows, open_buy, order_form, portfolio_card, portfolio_open_orders, primary_properties, prop, save_user, set_shares, transaction_rows)
+    CAP, FEE, PROPERTY_ID, SMOKE_PROPERTY_ID, TX_LIMIT, WORKED_SHARES, balances_page, cap_shares, expected, goto, load_user, login, modal, money, my_assets_rows, open_buy, order_form, owned_shares, portfolio_card, portfolio_open_orders, primary_properties, prop, save_user, set_shares, transaction_rows)
 
 pytestmark = [pytest.mark.regression]
 
@@ -179,25 +179,29 @@ def test_nu_calc_01_02_total_is_investment_plus_fee(order_popup, the_property, s
     assert money(form["total"]) == want["total"], form
 
 
-def test_nu_calc_03_suggested_shares_is_floor_of_9_8_percent(order_popup, the_property):
-    """NU-CALC-03 - Suggested shares = floor(9.8% x total shares) (RDS-991)."""
+def test_nu_calc_03_suggested_shares_matches_the_admin_setting(order_popup, the_property):
+    """NU-CALC-03 - Suggested = the property's value in admin (Property Management -> Share Selection)."""
     form = order_form(order_popup)
-    assert form["suggested"] == cap_shares(the_property), \
-        f"Suggested is {form['suggested']}, the rule gives {cap_shares(the_property)}"
+    assert form["suggested"] == the_property["suggested"], \
+        f"Suggested is {form['suggested']}, admin has {the_property['suggested']}"
 
 
-def test_nu_calc_03b_popular_suggestion_is_within_the_cap(order_popup, the_property):
-    """NU-CALC-03b (added) - the Popular quick pick must not exceed the 9.8% buy-out cap."""
+def test_nu_calc_03b_popular_matches_admin_and_is_disabled_above_the_cap(order_popup, nu_page, the_property):
+    """NU-CALC-03b (added) - Popular shows the admin value and cannot be picked when it is more than the user can buy."""
     form = order_form(order_popup)
-    assert form["popular"] <= cap_shares(the_property), \
-        f"Popular is {form['popular']} shares but the cap is {cap_shares(the_property)}"
+    assert form["popular"] == the_property["popular"], f"Popular is {form['popular']}, admin has {the_property['popular']}"
+    tag = order_popup.locator("span.ant-tag", has_text="Popular")
+    allowed = cap_shares(the_property) - owned_shares(nu_page, the_property["name"])
+    if form["popular"] > min(allowed, the_property["remaining"]):
+        expect(tag).to_have_class(re.compile("ant-tag-disabled"))
+    else:
+        expect(tag).not_to_have_class(re.compile("ant-tag-disabled"))
 
 
-def test_nu_calc_05_max_is_the_cap(order_popup, the_property):
-    """NU-CALC-05 - Max = floor(9.8% x total) less the shares this user already has in the property (pending or
-    held), bounded by the shares remaining."""
-    own = (load_user().get("worked_order") or {}).get("shares", 0)
-    want = min(cap_shares(the_property) - own, the_property["remaining"])
+def test_nu_calc_05_max_is_the_cap(order_popup, nu_page, the_property):
+    """NU-CALC-05 - Max = floor(9.8% x total shares) less the shares this user already has in the property (held and
+    pending), bounded by the shares remaining."""
+    want = min(cap_shares(the_property) - owned_shares(nu_page, the_property["name"]), the_property["remaining"])
     form = order_form(order_popup)
     assert form["max"] == want, form["text"]
     order_popup.locator("span.ant-tag", has_text=re.compile(r"Max")).click()

@@ -54,7 +54,9 @@ def prop(property_id: int = PROPERTY_ID) -> dict:
     p = next((x for x in primary_properties() if x["id"] == property_id), None)
     assert p, f"property {property_id} is not in the primary list"
     return {"id": p["id"], "name": p["name"], "total": int(p["totalShares"]), "remaining": int(p["sharesRemaining"]),
-            "price": Decimal(p["perSharePrice"]).quantize(Decimal("0.01"))}
+            "price": Decimal(p["perSharePrice"]).quantize(Decimal("0.01")),
+            # Quick picks set per property in admin: Property Management -> Share Selection
+            "suggested": int(p["suggestedShares"]), "popular": int(p["popularShares"])}
 
 
 def cap_shares(p: dict) -> int:
@@ -192,3 +194,14 @@ def transaction_rows(page: Page) -> list:
             else group = el.innerText.trim();
         });
         return out; }""")
+
+
+def owned_shares(page: Page, property_name: str) -> int:
+    """The signed-in user's shares in a property, held and pending. Uses its own tab so an open popup is left alone."""
+    tab = page.context.new_page()
+    try:
+        pending = portfolio_open_orders(tab)
+        held = my_assets_rows(tab)
+        return sum(int(r["Quantity"].replace(",", "")) for r in pending + held if r["Property"] == property_name)
+    finally:
+        tab.close()
