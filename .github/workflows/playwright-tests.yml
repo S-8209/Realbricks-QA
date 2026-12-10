@@ -56,12 +56,12 @@ jobs:
           # push/PR: read-only only. schedule: read-only in parallel, then mutating serially.
           # dispatch: whatever marker was given (serial, since it may include mutating tests).
           if [ "$EVENT" = "push" ] || [ "$EVENT" = "pull_request" ]; then
-            pytest -v -n 4 -m "not mutating" --junitxml=reports/junit.xml
+            pytest -v -n 4 --dist loadgroup -m "not mutating" --junitxml=reports/junit.xml
           elif [ -n "$MARKER" ]; then
             pytest -v -m "$MARKER" --junitxml=reports/junit.xml
           else
             status=0
-            pytest -v -n 4 -m "not mutating" --junitxml=reports/junit-readonly.xml || status=$?
+            pytest -v -n 4 --dist loadgroup -m "not mutating" --junitxml=reports/junit-readonly.xml || status=$?
             pytest -v -m "mutating" --junitxml=reports/junit-mutating.xml || status=$?
             exit $status
           fi

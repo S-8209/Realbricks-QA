@@ -302,6 +302,7 @@ def pytest_addoption(parser):
     parser.addoption("--ticket", action="store", default=None, help="run only tests marked with this ticket, e.g. RDS-1096")
 
 
+@pytest.hookimpl(tryfirst=True)  # before xdist reads the group markers
 def pytest_collection_modifyitems(config, items):
     """Tag every test with area_<folder> from the folder it lives in (realbricks/test/<area>/...); apply --ticket."""
     wanted = config.getoption("--ticket")
@@ -318,3 +319,7 @@ def pytest_collection_modifyitems(config, items):
             area = parts[parts.index("test") + 1]
             if area != item.path.name:
                 item.add_marker(getattr(pytest.mark, f"area_{area}"))
+            if area == "admin":
+                # One shared admin login: running these on several workers at once makes the admin pages time out.
+                # Takes effect with `-n N --dist loadgroup`.
+                item.add_marker(pytest.mark.xdist_group("admin"))

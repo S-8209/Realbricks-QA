@@ -26,7 +26,7 @@ run() {  # name, extra pytest args...
     --junitxml="reports/junit-$name.xml" --html="reports/report-$name.html" --self-contained-html "$@" || status=$?
 }
 if [ "$PHASE" = "all" ] || [ "$PHASE" = "readonly" ]; then
-  run readonly -n "$WORKERS" -m "not mutating"
+  run readonly -n "$WORKERS" --dist loadgroup -m "not mutating"
 fi
 if [ "$PHASE" = "all" ] || [ "$PHASE" = "mutating" ]; then
   run mutating -m "mutating"
