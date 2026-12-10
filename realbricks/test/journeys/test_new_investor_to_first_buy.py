@@ -120,8 +120,8 @@ def test_e2e_new_investor_onboarding_bank_and_first_primary_purchase(fresh_conte
     row = rows[0]
     assert row["Type"] == "IPO" and row["Category"] == "Purchased"
     assert int(row["Quantity"]) == E2E_SHARES
-    assert money(row["Order price"]) == p["price"]
-    assert money(row["Total purchase"]) == want["total"]
+    assert money(row["Order Price"]) == p["price"]
+    assert money(row["Total Purchase"]) == want["total"]
     assert portfolio_card(page, "Available Wallet Balance") == Decimal("0.00")
     assert not [a for a in my_assets_rows(page) if p["name"] in a.get("Property", "")]
 

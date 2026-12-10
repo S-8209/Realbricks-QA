@@ -428,8 +428,8 @@ def test_nu_pend_01_02_pending_order_in_open_orders(pending, the_property):
     assert all(filled.values()), filled
     assert filled["Type"] == "IPO" and filled["Category"] == "Purchased"
     assert int(filled["Quantity"]) == WORKED_SHARES
-    assert money(filled["Order price"]) == the_property["price"]
-    assert money(filled["Total purchase"]) == expected(WORKED_SHARES, the_property["price"])["total"]
+    assert money(filled["Order Price"]) == the_property["price"]
+    assert money(filled["Total Purchase"]) == expected(WORKED_SHARES, the_property["price"])["total"]
 
 
 @pytest.mark.mutating
@@ -506,7 +506,7 @@ def test_nu_pend_09_pending_survives_relogin(browser, nu_user, pending, worked_o
     try:
         page = login(context.new_page(), nu_user)
         rows = [r for r in portfolio_open_orders(page) if r["Property"] == worked_order["property"]]
-        assert rows and rows[0]["Total purchase"] == pending["Total purchase"] \
+        assert rows and rows[0]["Total Purchase"] == pending["Total Purchase"] \
             and rows[0]["Quantity"] == pending["Quantity"]
     finally:
         context.close()
@@ -590,7 +590,7 @@ def test_nu_smoke_one_share_bank_funded_buy(browser, nu_user):
         expect(modal(page)).to_contain_text(f"1 share(s) (${p['price']} each) of {p['name']}")
         rows = [r for r in portfolio_open_orders(page) if r["Property"] == p["name"]]
         assert len(rows) == before + 1, f"Open Orders had {before} rows for {p['name']}, now {len(rows)}"
-        assert any(r["Type"] == "IPO" and r["Quantity"] == "1" and money(r["Total purchase"]) == want["total"]
+        assert any(r["Type"] == "IPO" and r["Quantity"] == "1" and money(r["Total Purchase"]) == want["total"]
                    for r in rows), [{k: v for k, v in r.items() if k != "_row"} for r in rows]
     finally:
         context.close()
