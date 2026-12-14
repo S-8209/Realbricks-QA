@@ -163,7 +163,8 @@ def test_nu_ent_06_sold_out_property_is_not_buyable(nu_page, nu_user):
         assert not nu_page.locator("[class='buy-content']").is_visible(), \
             f"{sold['name']} has 0 shares left but its Buy button opens the order form"
     bar_text = nu_page.locator("body").inner_text()
-    assert re.search(r"sold out|fully funded|No\b", bar_text, re.I), "no sold-out message on the page"
+    # The Buy bar shows "Shares Available" then "Yes" (see NU-ENT-03) or, when none are left, "No"
+    assert re.search(r"Shares Available\s*\n?\s*No\b", bar_text), "the Buy bar does not say Shares Available: No"
 
 
 # ── 4.2 Order form calculations ─────────────────────────────────────────────
