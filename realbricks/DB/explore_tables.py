@@ -30,7 +30,8 @@
 
 from realbricks.DB.db_connector import DBConnector
 
-db = DBConnector()
-tables = db.fetch_all('SELECT * FROM public."PrimaryBuyOrder"ORDER BY id DESC LIMIT 1')
-print(tables)
-db.close()
+if __name__ == "__main__":
+    db = DBConnector()
+    tables = db.fetch_all('SELECT * FROM public."PrimaryBuyOrder" ORDER BY id DESC LIMIT 1')
+    print(tables)
+    db.close()

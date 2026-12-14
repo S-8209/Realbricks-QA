@@ -7,6 +7,7 @@ Account-creating tests are marked 'mutating' (they add real users on staging) an
 sign-up rate limit (HTTP 429) is active.
 """
 import json
+import os
 import random
 import re
 import string
@@ -32,8 +33,12 @@ ENCRYPTED_TEST_PASSWORD = "U2FsdGVkX1/0MFTNEHA8RfsGphmQcDeOmD+yljx6Ufg="
 
 @pytest.fixture(autouse=True)
 def clear_staging_cache():
-    """Staging's sign-up rate limit lives in the backend cache and trips after a few sign-ups. Clear it before each
-    test so the account-creating tests don't skip with HTTP 429. Best effort: a failed clear is not a test failure."""
+    """Staging's sign-up rate limit lives in the backend cache and trips after a few sign-ups. With
+    CLEAR_STAGING_CACHE=1, clear it before each test so the account-creating tests don't skip with HTTP 429. Off by
+    default: the cache is shared, so clearing it also resets other people's lockouts. Best effort: a failed clear is
+    not a test failure."""
+    if os.getenv("CLEAR_STAGING_CACHE") != "1":
+        return
     try:
         requests.get(f"{API_BASE_URL}/api/clear-cache", params={"cacheType": "all"}, timeout=30)
     except requests.RequestException:

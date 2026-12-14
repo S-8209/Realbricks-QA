@@ -251,7 +251,7 @@ class balance_and_transaction(BasePage):
             except Exception:
                 logger.warning("Modal not found — trying alternative selector")
                 self.page.wait_for_selector(".ant-modal", state="visible", timeout=5000)
-            order_number=self.page.locator(self.page.locator(".text-taupe").nth(0).text_content())
+            order_number=self.page.locator(".text-taupe").nth(0).text_content().strip()
             order_num.append(order_number)
             self.close_transaction_popup()
         return order_num

@@ -134,7 +134,7 @@ class TestPendingPrimaryOrder:
         orders = []
         for row in assets.open_order_rows():
             cells = [c.inner_text().strip() for c in row.locator("td").all()]
-            orders.append(dict(zip(["Property", "Category", "Date", "Type", "Total purchase", "Quantity", "Order price",
+            orders.append(dict(zip(["Property", "Category", "Date", "Type", "Total Purchase", "Quantity", "Order Price",
                                     "Last price", "Status"], cells)))
         orders = [o for o in orders if o["Type"] == "IPO"]   # secondary buys can sit in Open Orders too
         if not orders:
