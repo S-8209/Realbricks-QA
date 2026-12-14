@@ -132,6 +132,11 @@ def test_detailed_dividend(logged_in_page: Page):
     assert logged_in_page.url.startswith(
         "https://www.staging-fe.realbricks.com/account/transactions"
     ), f"Unexpected URL: {logged_in_page.url}"
+    for name, value in (("last quarter total", last_quarter_total), ("last quarter yield", last_quarter_yield),
+                        ("YTD earnings", ytd_earnings), ("all-time earnings", all_time_earnings),
+                        ("dividend yield", dividend_yield)):
+        assert value >= 0, f"{name} is negative: {value}"
+    assert all_time_earnings >= ytd_earnings, f"all-time earnings {all_time_earnings} < YTD {ytd_earnings}"
 
     logger.info("TC - Detailed dividend validated successfully")
 
@@ -181,15 +186,17 @@ def test_wallet_detailed(logged_in_page: Page):
 # TRANSFERS
 # ─────────────────────────────────────────
 
+@pytest.mark.mutating   # creates a real $100 transfer request
 def test_bank_to_wallet_transfer(logged_in_page: Page):
-    """Initiate bank to wallet transfer."""
+    """Initiate bank to wallet transfer; the app confirms the request."""
     logger.info("TC - Initiating bank to wallet transfer")
     portfolio = Portfolio_Cal(logged_in_page)
     portfolio.portfolio_navigation()
-    portfolio.bank_to_wallet_transfer()
+    assert portfolio.bank_to_wallet_transfer(), "no 'Your transfer of $100 has ...' confirmation after Initiate Transfer"
     logger.info("TC - Bank to wallet transfer completed")
 
 
+@pytest.mark.mutating   # creates a real $100 transfer request
 def test_wallet_to_bank_transfer(logged_in_page: Page):
     """Validate wallet to bank transfer — message, date, balance."""
     logger.info("TC - Validating wallet to bank transfer")

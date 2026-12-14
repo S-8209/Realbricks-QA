@@ -231,8 +231,8 @@ class Portfolio_Cal(BasePage):
         except Exception as e:
             logger.warning(f"Date picker failed: {e}")
 
-    def bank_to_wallet_transfer(self, amount: str = "100") -> None:
-        """Initiate a bank to wallet transfer."""
+    def bank_to_wallet_transfer(self, amount: str = "100") -> bool:
+        """Initiate a bank to wallet transfer. Returns True when the confirmation message appeared."""
         logger.info(f"Initiating bank to wallet transfer: ${amount}")
 
         self.page.get_by_text("Transfer", exact=True).click()
@@ -249,8 +249,10 @@ class Portfolio_Cal(BasePage):
                 state="visible", timeout=15000
             )
             logger.info("Bank to wallet transfer confirmed")
+            return True
         except Exception:
             logger.warning("Transfer confirmation not visible — continuing")
+            return False
 
     def wallet_to_bank(self, amount: str = "100") -> Dict[str, str]:
         """Initiate a wallet to bank transfer and return result data."""
