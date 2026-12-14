@@ -6,6 +6,7 @@ from playwright.sync_api import Page, expect
 from realbricks.Configs.constants import SPARE_SECONDARY_USER, PORTFOLIO_URL
 from realbricks.Page.login_flow import login_User
 from realbricks.Page.my_assets_page import PortfolioAssets, money
+from realbricks.Utils.primary_helpers import load_user, login, my_assets_rows, portfolio_card, portfolio_open_orders
 
 pytestmark = [pytest.mark.regression, pytest.mark.ticket("RDS-1014")]
 
@@ -23,9 +24,9 @@ class TestOpenOrders:
 
 class TestMarketTypeColumn:
     def test_market_type_is_right_before_total_value(self, secondary_non_mutating_user: Page):
-        """TC-021 - 'Market Type' sits immediately before 'Total value'."""
+        """TC-021 - 'Market Type' sits immediately before 'Total Value'."""
         heads = PortfolioAssets(secondary_non_mutating_user).open().headers()
-        assert heads.index("Market Type") == heads.index("Total value") - 1, heads
+        assert heads.index("Market Type") == heads.index("Total Value") - 1, heads
 
     def test_columns_stay_aligned_when_scrolled_sideways(self, secondary_non_mutating_user: Page):
         """TC-023 - on a narrow window the Property column stays put and the other columns scroll together."""
@@ -39,18 +40,18 @@ class TestMarketTypeColumn:
         scroller.evaluate("e => e.scrollLeft = 250")
         page.wait_for_timeout(500)
         assert abs(assets.column_left("Property") - property_before) <= 1, "Property column must stay fixed"
-        for header in ("Market Type", "Total value", "Portfolio Volume"):
+        for header in ("Market Type", "Total Value", "Portfolio Volume"):
             assert abs(assets.column_left(header) - assets.column_left(header, in_row=row)) <= 1, f"{header} misaligned"
 
 
 class TestTotalRow:
     def test_total_value_and_quantity_equal_the_sum_of_the_rows(self, secondary_non_mutating_user: Page):
-        """TC-024 (value) - the Total row equals the sum of every row's Total value, and its Quantity the sum of Quantity."""
+        """TC-024 (value) - the Total row equals the sum of every row's Total Value, and its Quantity the sum of Quantity."""
         assets = PortfolioAssets(secondary_non_mutating_user).open()
         rows = assets.asset_rows()
         assert len(rows) >= 3
         total = assets.total_cells()
-        assert sum(money(r["Total value"]) for r in rows) == money(total["Total value"])
+        assert sum(money(r["Total Value"]) for r in rows) == money(total["Total Value"])
         assert sum(int(r["Quantity"].replace(",", "")) for r in rows) == int(total["Quantity"].replace(",", ""))
 
     def test_total_row_lines_up_with_its_columns(self, secondary_non_mutating_user: Page):
@@ -64,7 +65,7 @@ class TestTotalRow:
         summary = assets.assets.locator(".ant-table-summary tr").first.locator("td")
         heads = assets.headers()
         assert abs(summary.nth(0).bounding_box()["x"] - assets.column_left("Property")) <= 1
-        for header in ("Total value", "Quantity"):
+        for header in ("Total Value", "Quantity"):
             assert abs(summary.nth(heads.index(header)).bounding_box()["x"] - assets.column_left(header)) <= 1, header
 
 
@@ -85,24 +86,24 @@ class TestEmptyPortfolio:
 
 class TestSecondaryRowsUnchanged:
     def test_secondary_rows_keep_arrow_trade_and_best_bid(self, secondary_non_mutating_user: Page):
-        """TC-033 - Secondary rows keep the details arrow, the Trade button and a real Best bid."""
+        """TC-033 - Secondary rows keep the details arrow, the Trade button and a real Best Bid."""
         secondary = _rows_by_market(PortfolioAssets(secondary_non_mutating_user).open(), "Secondary")
         assert secondary, "this user is expected to hold secondary assets"
         for r in secondary:
             name = r["Property"]
             assert r["_row"].locator("td").first.locator("svg, img, .anticon").count() > 0, f"{name}: details arrow missing"
             assert r["_row"].get_by_text("Trade").count() == 1, f"{name}: Trade button missing"
-            assert money(r["Best bid"]) is not None, f"{name}: Best bid should be a price, got {r['Best bid']!r}"
+            assert money(r["Best Bid"]) is not None, f"{name}: Best Bid should be a price, got {r['Best Bid']!r}"
 
     def test_primary_rows_have_no_arrow_no_trade_and_na_best_bid(self, secondary_non_mutating_user: Page):
-        """TC-018/019/017 - Primary rows: no details arrow, no Trade button, Best bid 'NA'. (Bonus: same page, free to check.)"""
+        """TC-018/019/017 - Primary rows: no details arrow, no Trade button, Best Bid 'NA'. (Bonus: same page, free to check.)"""
         primary = _rows_by_market(PortfolioAssets(secondary_non_mutating_user).open(), "Primary")
         assert primary, "this user is expected to hold primary assets"
         for r in primary:
             name = r["Property"]
             assert r["_row"].locator("td").first.locator("svg, img, .anticon").count() == 0, f"{name}: has a details arrow"
             assert r["_row"].get_by_text("Trade").count() == 0, f"{name}: shows a Trade button"
-            assert r["Best bid"] == "NA", f"{name}: Best bid is {r['Best bid']!r}, expected 'NA'"
+            assert r["Best Bid"] == "NA", f"{name}: Best Bid is {r['Best Bid']!r}, expected 'NA'"
 
 
 class TestUserIsolation:
@@ -160,8 +161,8 @@ class TestPendingPrimaryOrder:
         from realbricks.Configs.constants import PLATFORM_FEE
         _, orders = self._pending(user_for_every_transaction)
         for o in orders:
-            expected = money(o["Quantity"]) * money(o["Order price"]) + Decimal(str(PLATFORM_FEE))
-            assert money(o["Total purchase"]) == expected, o
+            expected = money(o["Quantity"]) * money(o["Order Price"]) + Decimal(str(PLATFORM_FEE))
+            assert money(o["Total Purchase"]) == expected, o
 
     def test_bank_funded_order_leaves_the_wallet_alone(self, user_for_every_transaction: Page):
         """TC-028 (partial) - a bank-funded order must not take money from the wallet; the balances still add up."""
@@ -171,3 +172,30 @@ class TestPendingPrimaryOrder:
         bt.navigation()
         b = bt.account_balances()
         assert money(b["total_account_value"]) == money(b["shares_investments"]) + money(b["wallet_balance"]), b
+
+
+def test_tc_pm_03_pending_and_completed_orders_in_one_property(page: Page):
+    """TC-PM-03 - Completed and pending primary orders in one property: My Assets and the totals count the completed
+    shares only, and Open Orders lists only the pending order. Read-only; uses the new primary-test user."""
+    user = load_user()
+    order = user.get("worked_order")
+    if not order:
+        pytest.skip("No recorded primary order: run test_primary_buy_new_user first")
+    login(page, user)
+    name, completed = order["property"], order["shares"]
+    pending = [r for r in portfolio_open_orders(page) if r["Property"] == name]
+    held = [r for r in my_assets_rows(page) if r["Property"] == name]
+    if not pending or not held:
+        pytest.skip(f"Needs a settled and a pending order in {name}: pending rows {len(pending)}, held rows {len(held)}")
+
+    assert len(held) == 1, f"expected one My Assets row for {name}, got {len(held)}"
+    row = held[0]
+    price = money(row["Avg Price Paid"])
+    assert int(row["Quantity"]) == completed, f"quantity {row['Quantity']} should be the {completed} completed shares only"
+    assert money(row["Total Value"]) == price * completed, f"total value {row['Total Value']} includes more than completed"
+    assert str(completed) not in [r["Quantity"] for r in pending], "the completed order is still under Open Orders"
+
+    # Totals count completed shares only: Total Account Value = My Assets total + wallet, without the pending amount
+    invested = sum(money(r["Total Value"]) for r in my_assets_rows(page))
+    wallet = portfolio_card(page, "Available Wallet Balance")
+    assert portfolio_card(page, "Total Account Value") == invested + wallet

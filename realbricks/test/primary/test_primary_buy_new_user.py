@@ -528,24 +528,25 @@ def test_nu_hold_01_02_asset_01_02_holding_values(holding, the_property):
     assert int(re.search(r"\d+", holding["Quantity"]).group(0)) == WORKED_SHARES, holding
     avg = next(v for k, v in holding.items() if "Avg" in k or "Average" in k)
     assert money(avg) == the_property["price"]
-    assert money(holding["Total value"]) == want["investment"]
+    assert money(holding["Total Value"]) == want["investment"]
     assert "Primary" in holding["Market Type"]
 
 
 @pytest.mark.mutating
-def test_nu_asset_07_total_row_equals_single_row(nu_page, holding):
-    """NU-ASSET-07 - with one holding, the Total row equals that row."""
+def test_nu_asset_07_total_row_equals_sum_of_rows(nu_page, holding):
+    """NU-ASSET-07 - the Total row equals the sum of every holding (with one holding, that row)."""
     table = nu_page.locator(".ant-table").filter(has=nu_page.locator("th", has_text="Market Type"))
+    values = sum(money(r["Total Value"]) for r in my_assets_rows(nu_page))
     amounts = [money(a) for a in re.findall(r"\$\s?[\d,]+\.\d{2}", table.locator(".ant-table-summary").inner_text())]
-    assert money(holding["Total value"]) in amounts, amounts
+    assert values in amounts, f"rows add up to {values}, Total row shows {amounts}"
 
 
 @pytest.mark.mutating
-def test_nu_port_01_to_06_portfolio_after_settlement(nu_page, holding, the_property):
-    """NU-PORT-01 to 06 - Total Account Value = NAV ($50.00) + wallet ($0.00); no gain yet."""
-    want = expected(WORKED_SHARES, the_property["price"])
+def test_nu_port_01_to_06_portfolio_after_settlement(nu_page, holding):
+    """NU-PORT-01 to 06 - Total Account Value = value of all holdings + wallet; no gain yet."""
+    values = sum(money(r["Total Value"]) for r in my_assets_rows(nu_page))
     wallet = portfolio_card(nu_page, "Available Wallet Balance")
-    assert portfolio_card(nu_page, "Total Account Value") == want["investment"] + wallet
+    assert portfolio_card(nu_page, "Total Account Value") == values + wallet
     text = nu_page.locator("body").inner_text()
     pnl = re.search(r"Total Account Value\s*\n[^\n]+\n([^\n]+)", text).group(1)
     assert "$0.00" in pnl and "0.00%" in pnl, pnl
