@@ -6,7 +6,7 @@ expected_open_order_headers=[
     'Total Purchase', 
     'Quantity',
     'Order Price', 
-    'Last price',
+    'Last Price',
     'Status',
     ' ', 
     ]

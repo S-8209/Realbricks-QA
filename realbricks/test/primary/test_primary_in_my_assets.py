@@ -135,7 +135,7 @@ class TestPendingPrimaryOrder:
         for row in assets.open_order_rows():
             cells = [c.inner_text().strip() for c in row.locator("td").all()]
             orders.append(dict(zip(["Property", "Category", "Date", "Type", "Total Purchase", "Quantity", "Order Price",
-                                    "Last price", "Status"], cells)))
+                                    "Last Price", "Status"], cells)))
         orders = [o for o in orders if o["Type"] == "IPO"]   # secondary buys can sit in Open Orders too
         if not orders:
             pytest.skip("no Pending primary order on this account right now (approved in Dwolla, or not placed yet)")
